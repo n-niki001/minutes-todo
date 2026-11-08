@@ -1,0 +1,21 @@
+# 仮想環境
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Django
+db.sqlite3
+media/
+
+# 秘密情報（SECRET_KEY や接続先は .env で管理する）
+.env
+
+# 自作モデルの学習済み重み（サイズが大きいため）
+*.pt
+
+# エディタ・OS
+.vscode/
+.DS_Store
+Thumbs.db
