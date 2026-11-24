@@ -1,0 +1,11 @@
+{# フォームの各項目を「ラベル・必須表示・入力欄・エラー」の形で並べる共通部品 #}
+{% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+{% if form.non_field_errors %}<div class="callout">{{ form.non_field_errors }}</div>{% endif %}
+{% for f in fields|default:form.visible_fields %}
+  <div class="field{% if f.errors %} has-error{% endif %}{% if f.widget_type == 'checkbox' %} check{% endif %}">
+    <label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required and f.widget_type != 'checkbox' %}<span class="req">必須</span>{% endif %}</label>
+    {{ f }}
+    {% if f.help_text %}<p class="help">{{ f.help_text }}</p>{% endif %}
+    {{ f.errors }}
+  </div>
+{% endfor %}

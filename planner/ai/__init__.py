@@ -1,14 +1,14 @@
-"""議事録から ToDo を抽出する AI の切り替え口。
+"""議事録から ToDo と予定を抽出する AI の切り替え口。
 
 画面やビューはこのモジュールの関数だけを使い、どの AI が動いているかを意識しない。
 """
 from django.conf import settings
 
-from .base import AIError, Candidate, ExtractResult
+from .base import AIError, Candidate, EventCandidate, ExtractResult
 from .gemini import GeminiExtractor
 from .ollama import OllamaExtractor
 
-__all__ = ["AIError", "Candidate", "ExtractResult", "engine_choices", "extract"]
+__all__ = ["AIError", "Candidate", "EventCandidate", "ExtractResult", "engine_choices", "extract"]
 
 
 def _extractors():

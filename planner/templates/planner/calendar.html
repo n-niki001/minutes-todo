@@ -1,20 +1,35 @@
 {% extends "planner/base.html" %}
 {% load static %}
+{% block heading %}カレンダー{% endblock %}
+{% block subheading %}日付をクリックすると、その日に予定や ToDo を追加できます{% endblock %}
 {% block content %}
-<div class="toolbar">
-  <a class="btn" href="{% url 'planner:event_create' %}">＋ 予定</a>
-  <a class="btn" href="{% url 'planner:todo_create' %}">＋ ToDo</a>
-  <a class="btn primary" href="{% url 'planner:meeting_create' %}">議事録から ToDo を作る</a>
-  <span class="legend"><i style="background:#2b8a3e"></i>予定 <i style="background:#d9480f"></i>未着手 <i style="background:#1971c2"></i>進行中 <i style="background:#868e96"></i>完了</span>
+<div class="cal-toolbar">
+  <div class="legend" aria-label="色の凡例">
+    <span><i style="background:var(--st-event)"></i>予定</span>
+    <span><i style="background:var(--st-todo)"></i>ToDo 未着手</span>
+    <span><i style="background:var(--st-doing)"></i>ToDo 進行中</span>
+    <span><i style="background:var(--st-done)"></i>ToDo 完了</span>
+  </div>
 </div>
 <div id="calendar" data-feed="{% url 'planner:calendar_feed' %}"
      data-event-new="{% url 'planner:event_create' %}" data-todo-new="{% url 'planner:todo_create' %}"></div>
 
-<dialog id="add-dialog">
-  <p id="add-date"></p>
-  <p><a class="btn" id="add-event">予定を追加</a> <a class="btn" id="add-todo">ToDo を追加</a></p>
-  <form method="dialog"><button class="link">閉じる</button></form>
+<dialog id="add-dialog" aria-labelledby="add-date">
+  <div class="dlg-head">
+    <h2 id="add-date"></h2>
+    <form method="dialog"><button class="btn ghost icon-only" aria-label="閉じる"><svg class="ico"><use href="#i-x"/></svg></button></form>
+  </div>
+  <div class="dlg-body">
+    <p class="note" style="margin:0">何を追加しますか？</p>
+    <a class="choice" id="add-event">
+      <span class="mi-icon event"><svg class="ico"><use href="#i-calendar"/></svg></span>
+      <span><b>予定を追加</b><small>この日の 9:00 開始で作成します</small></span></a>
+    <a class="choice" id="add-todo">
+      <span class="mi-icon todo"><svg class="ico"><use href="#i-todo"/></svg></span>
+      <span><b>ToDo を追加</b><small>この日を期限にして作成します</small></span></a>
+  </div>
 </dialog>
+<div class="tip" id="event-tip" role="tooltip"></div>
 {% endblock %}
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>

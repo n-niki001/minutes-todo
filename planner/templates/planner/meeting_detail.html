@@ -1,27 +1,56 @@
 {% extends "planner/base.html" %}
+{% block title %}{{ meeting.title }} | 議事録 ToDo アシスタント{% endblock %}
+{% block heading %}{{ meeting.title }}{% endblock %}
+{% block subheading %}{{ meeting.held_on|date:"Y年n月j日(D)" }} 開催{% endblock %}
+{% block page_actions %}
+  <a class="btn ghost" href="{% url 'planner:meeting_list' %}"><svg class="ico"><use href="#i-back"/></svg>一覧へ</a>
+{% endblock %}
 {% block content %}
-<div class="toolbar">
-  <h1>{{ meeting.title }}</h1>
-  <span class="note">{{ meeting.held_on|date:"Y/n/j(D)" }}</span>
+<div class="grid-2">
+  <div>
+    {% if meeting.summary %}
+    <section class="card">
+      <h2>AI による要約</h2>
+      <p class="pre">{{ meeting.summary }}</p>
+    </section>
+    {% endif %}
+    <section class="card">
+      <h2>議事録本文</h2>
+      <p class="pre">{{ meeting.body }}</p>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="card-head">
+        <h2>この議事録の ToDo（{{ meeting.todos.count }} 件）</h2>
+        <a class="btn sm" href="{% url 'planner:meeting_confirm' meeting.pk %}"><svg class="ico"><use href="#i-plus"/></svg>手入力で追加</a>
+      </div>
+      <ul class="meeting-todos">
+        {% for t in meeting.todos.all %}
+          <li>
+            <span class="t"><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a>
+              <small>{{ t.assignee|default:"担当未定" }} ・ {{ t.due_date|date:"n/j(D)"|default:"期限なし" }}</small></span>
+            <span class="badge {{ t.status }}">{{ t.get_status_display }}</span>
+          </li>
+        {% empty %}
+          <li class="muted">まだありません。</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>AI でもう一度抽出</h2>
+      <p class="note">別の AI で試したいときや、本文を見直したあとに使います。</p>
+      <form method="post" action="{% url 'planner:meeting_extract' meeting.pk %}" class="inline-form"
+            data-loading="AI が議事録を読んでいます" data-loading-note="初回はモデルの読み込みで1分ほどかかります">
+        {% csrf_token %}
+        <select name="engine" aria-label="使う AI">{% for value, label in engines %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+        <button type="submit" class="btn"><svg class="ico"><use href="#i-ai"/></svg>抽出する</button>
+      </form>
+    </section>
+
+    <a class="btn danger-outline" href="{% url 'planner:meeting_delete' meeting.pk %}"><svg class="ico"><use href="#i-trash"/></svg>この議事録を削除</a>
+  </div>
 </div>
-{% if meeting.summary %}<section class="card"><h2>要約</h2><p class="pre">{{ meeting.summary }}</p></section>{% endif %}
-<section class="card">
-  <h2>ToDo</h2>
-  <ul>
-    {% for t in meeting.todos.all %}
-      <li><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a>
-        （{{ t.assignee|default:"担当未定" }} / {{ t.due_date|date:"n/j"|default:"期限なし" }} / {{ t.get_status_display }}）</li>
-    {% empty %}
-      <li>まだありません。</li>
-    {% endfor %}
-  </ul>
-  <form method="post" action="{% url 'planner:meeting_extract' meeting.pk %}" class="inline">
-    {% csrf_token %}
-    <select name="engine">{% for value, label in engines %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
-    <button type="submit" class="btn">AI でもう一度抽出</button>
-  </form>
-  <a class="btn" href="{% url 'planner:meeting_confirm' meeting.pk %}">手入力で追加</a>
-</section>
-<section class="card"><h2>本文</h2><p class="pre">{{ meeting.body }}</p></section>
-<p><a class="danger" href="{% url 'planner:meeting_delete' meeting.pk %}">この議事録を削除</a></p>
 {% endblock %}

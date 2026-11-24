@@ -1,10 +1,13 @@
 {% extends "planner/base.html" %}
+{% block heading %}削除の確認{% endblock %}
 {% block content %}
-<h1>削除の確認</h1>
-<form method="post" class="card">
+<form method="post" class="card form-card">
   {% csrf_token %}
-  <p>「{{ object }}」を削除します。元に戻せません。</p>
-  {% if object.todos.exists %}<p>この議事録から作った ToDo（{{ object.todos.count }} 件）も削除されます。</p>{% endif %}
-  <p class="actions"><button type="submit" class="btn danger">削除する</button> <a href="javascript:history.back()">やめる</a></p>
+  <p>「<b>{{ object }}</b>」を削除します。<b>元に戻せません。</b></p>
+  {% if object.todos.exists %}<div class="callout">この議事録から作った ToDo（{{ object.todos.count }} 件）も一緒に削除されます。</div>{% endif %}
+  <div class="form-actions">
+    <button type="submit" class="btn danger"><svg class="ico"><use href="#i-trash"/></svg>削除する</button>
+    <a class="btn" href="javascript:history.back()">やめる</a>
+  </div>
 </form>
 {% endblock %}

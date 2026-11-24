@@ -1,7 +1,9 @@
 from datetime import date, datetime, time
 
 from django.contrib import messages
-from django.db.models import Q
+from django.contrib.messages.views import SuccessMessageMixin
+from django.db import transaction
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -11,7 +13,7 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from . import ai
-from .forms import CandidateFormSet, EventForm, MeetingForm, TodoForm
+from .forms import CandidateFormSet, EventCandidateFormSet, EventForm, MeetingForm, TodoForm
 from .models import Event, Meeting, Todo
 from .tinygpt import complete
 
@@ -23,6 +25,30 @@ DEFAULT_EVENT_HOUR = 9
 
 STATUS_COLORS = {"todo": "#d9480f", "doing": "#1971c2", "done": "#868e96"}
 EVENT_COLOR = "#2b8a3e"
+# カレンダーのツールチップに出すメモの最大文字数
+TIP_MEMO_CHARS = 120
+
+
+class FormPageMixin(SuccessMessageMixin):
+    """作成・編集画面の共通部分：「戻る」の行き先と、保存後のトースト通知。"""
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["back_url"] = self.success_url
+        return ctx
+
+    def get_success_message(self, cleaned_data):
+        return f"「{self.object}」を保存しました。"
+
+
+class DeleteMessageMixin:
+    def form_valid(self, form):
+        messages.success(self.request, f"「{self.object}」を削除しました。")
+        return super().form_valid(form)
+
+
+def _wants_json(request):
+    return "application/json" in request.headers.get("Accept", "")
 
 
 # ---- カレンダー ----
@@ -42,7 +68,7 @@ def _parse_range_bound(value):
 def calendar_feed(request):
     start = _parse_range_bound(request.GET.get("start"))
     end = _parse_range_bound(request.GET.get("end"))
-    todos = Todo.objects.filter(due_date__isnull=False)
+    todos = Todo.objects.filter(due_date__isnull=False).select_related("meeting")
     events = Event.objects.all()
     if start and end:
         todos = todos.filter(due_date__gte=start, due_date__lt=end)
@@ -62,6 +88,12 @@ def calendar_feed(request):
             "allDay": True,
             "url": reverse("planner:todo_update", args=[t.pk]),
             "color": STATUS_COLORS[t.status],
+            # ツールチップ用の詳細（表示は JS 側で textContent に入れる）
+            "extendedProps": {
+                "kind": "todo", "name": t.title, "status": t.get_status_display(),
+                "assignee": t.assignee, "meeting": t.meeting.title if t.meeting else "",
+                "memo": t.memo[:TIP_MEMO_CHARS],
+            },
         })
     for e in events:
         items.append({
@@ -72,6 +104,7 @@ def calendar_feed(request):
             "allDay": e.all_day,
             "url": reverse("planner:event_update", args=[e.pk]),
             "color": EVENT_COLOR,
+            "extendedProps": {"kind": "event", "name": e.title, "memo": e.memo[:TIP_MEMO_CHARS]},
         })
     return JsonResponse(items, safe=False)
 
@@ -98,22 +131,49 @@ class TodoListView(ListView):
             t.is_overdue = bool(t.due_date and t.due_date < today and t.status != Todo.Status.DONE)
             t.is_soon = bool(t.due_date and not t.is_overdue and (t.due_date - today).days <= DUE_SOON_DAYS
                              and t.status != Todo.Status.DONE)
+            t.due_label = _due_label(t, today)
+        counts = dict(Todo.objects.values_list("status").annotate(n=Count("pk")))
+        ctx["status_tabs"] = [(v, label, counts.get(v, 0)) for v, label in Todo.Status.choices]
+        ctx["counts"] = {"open": sum(n for s, n in counts.items() if s != Todo.Status.DONE),
+                         "all": sum(counts.values())}
         ctx["status_filter"] = self.request.GET.get("status", "")
         ctx["statuses"] = Todo.Status.choices
         return ctx
+
+
+def _due_label(todo, today):
+    """期限の横に添える「あと何日」などの短い説明。"""
+    if not todo.due_date:
+        return ""
+    if todo.status == Todo.Status.DONE:
+        return "完了"
+    days = (todo.due_date - today).days
+    if days < 0:
+        return f"{-days}日超過"
+    if days == 0:
+        return "今日まで"
+    if days == 1:
+        return "明日まで"
+    return f"あと{days}日"
 
 
 @require_POST
 def todo_set_status(request, pk):
     todo = get_object_or_404(Todo, pk=pk)
     status = request.POST.get("status")
-    if status in Todo.Status.values:
-        todo.status = status
-        todo.save(update_fields=["status"])
+    if status not in Todo.Status.values:
+        if _wants_json(request):
+            return JsonResponse({"error": "不正な状態です。"}, status=400)
+        return redirect("planner:todo_list")
+    todo.status = status
+    todo.save(update_fields=["status"])
+    # 一覧画面の JS からはページを再読み込みせずに状態を変えられるよう JSON で返す
+    if _wants_json(request):
+        return JsonResponse({"status": todo.status, "label": todo.get_status_display()})
     return redirect(request.POST.get("next") or "planner:todo_list")
 
 
-class TodoCreateView(CreateView):
+class TodoCreateView(FormPageMixin, CreateView):
     model = Todo
     form_class = TodoForm
     template_name = "planner/form.html"
@@ -126,7 +186,7 @@ class TodoCreateView(CreateView):
         return {"due_date": d} if d else {}
 
 
-class TodoUpdateView(UpdateView):
+class TodoUpdateView(FormPageMixin, UpdateView):
     model = Todo
     form_class = TodoForm
     template_name = "planner/form.html"
@@ -139,7 +199,7 @@ class TodoUpdateView(UpdateView):
         return ctx
 
 
-class TodoDeleteView(DeleteView):
+class TodoDeleteView(DeleteMessageMixin, DeleteView):
     model = Todo
     template_name = "planner/confirm_delete.html"
     success_url = reverse_lazy("planner:todo_list")
@@ -147,7 +207,7 @@ class TodoDeleteView(DeleteView):
 
 # ---- 予定 ----
 
-class EventCreateView(CreateView):
+class EventCreateView(FormPageMixin, CreateView):
     model = Event
     form_class = EventForm
     template_name = "planner/form.html"
@@ -159,7 +219,7 @@ class EventCreateView(CreateView):
         return {"start": datetime.combine(d, time(DEFAULT_EVENT_HOUR))}
 
 
-class EventUpdateView(UpdateView):
+class EventUpdateView(FormPageMixin, UpdateView):
     model = Event
     form_class = EventForm
     template_name = "planner/form.html"
@@ -172,7 +232,7 @@ class EventUpdateView(UpdateView):
         return ctx
 
 
-class EventDeleteView(DeleteView):
+class EventDeleteView(DeleteMessageMixin, DeleteView):
     model = Event
     template_name = "planner/confirm_delete.html"
     success_url = reverse_lazy("planner:calendar")
@@ -183,6 +243,9 @@ class EventDeleteView(DeleteView):
 class MeetingListView(ListView):
     model = Meeting
     template_name = "planner/meeting_list.html"
+
+    def get_queryset(self):
+        return super().get_queryset().annotate(todo_count=Count("todos"))
 
 
 class MeetingDetailView(DetailView):
@@ -195,14 +258,29 @@ class MeetingDetailView(DetailView):
         return ctx
 
 
-class MeetingDeleteView(DeleteView):
+class MeetingDeleteView(DeleteMessageMixin, DeleteView):
     model = Meeting
     template_name = "planner/confirm_delete.html"
     success_url = reverse_lazy("planner:meeting_list")
 
 
+EVENT_PREFIX = "event"
+
+
 def _session_key(meeting):
     return f"candidates-{meeting.pk}"
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def _stored_candidates(request, meeting):
+    """セッションに置いた候補を (ToDo 候補, 予定候補) で返す。"""
+    stored = request.session.get(_session_key(meeting)) or {}
+    if isinstance(stored, list):  # 予定に対応する前の形式
+        stored = {"tasks": stored}
+    return stored.get("tasks", []), stored.get("events", [])
 
 
 def _run_extraction(request, meeting, engine):
@@ -211,17 +289,25 @@ def _run_extraction(request, meeting, engine):
         result = ai.extract(engine, meeting.held_on, meeting.body)
     except ai.AIError as e:
         messages.error(request, f"AI による抽出に失敗しました。手入力で登録できます。（{e}）")
-        request.session[_session_key(meeting)] = []
+        request.session[_session_key(meeting)] = {"tasks": [], "events": []}
         return
     if result.summary:
         meeting.summary = result.summary
         meeting.save(update_fields=["summary"])
-    request.session[_session_key(meeting)] = [
-        {"keep": True, "title": c.title, "assignee": c.assignee, "due_text": c.due_text,
-         "due_date": c.due_date.isoformat() if c.due_date else None}
-        for c in result.candidates
-    ]
-    messages.success(request, f"{result.engine_label} が {len(result.candidates)} 件のタスクを見つけました。")
+    request.session[_session_key(meeting)] = {
+        "tasks": [
+            {"keep": True, "title": c.title, "assignee": c.assignee, "due_text": c.due_text,
+             "due_date": _iso(c.due_date)}
+            for c in result.candidates
+        ],
+        "events": [
+            {"keep": True, "title": e.title, "when_text": e.when_text, "start": _iso(e.start),
+             "end": _iso(e.end), "all_day": e.all_day}
+            for e in result.events
+        ],
+    }
+    messages.success(request, f"{result.engine_label} が ToDo {len(result.candidates)} 件・"
+                              f"予定 {len(result.events)} 件を見つけました。")
 
 
 def meeting_create(request):
@@ -236,7 +322,8 @@ def meeting_create(request):
             return redirect("planner:meeting_confirm", pk=meeting.pk)
     else:
         form = MeetingForm(engine_choices=choices, initial={"held_on": timezone.localdate()})
-    return render(request, "planner/meeting_form.html", {"form": form})
+    return render(request, "planner/meeting_form.html",
+                  {"form": form, "title_fields": [form["title"], form["held_on"]]})
 
 
 @require_POST
@@ -248,24 +335,33 @@ def meeting_extract(request, pk):
 
 def meeting_confirm(request, pk):
     meeting = get_object_or_404(Meeting, pk=pk)
-    key = _session_key(meeting)
     if request.method == "POST":
         formset = CandidateFormSet(request.POST)
-        if formset.is_valid():
-            created = 0
-            for data in formset.cleaned_data:
-                if data.get("keep") and data.get("title"):
-                    Todo.objects.create(meeting=meeting, title=data["title"],
-                                        assignee=data.get("assignee", ""), due_date=data.get("due_date"))
-                    created += 1
-            request.session.pop(key, None)
-            messages.success(request, f"{created} 件の ToDo を保存しました。")
+        event_formset = EventCandidateFormSet(request.POST, prefix=EVENT_PREFIX)
+        if formset.is_valid() and event_formset.is_valid():
+            with transaction.atomic():
+                todos = [Todo.objects.create(meeting=meeting, title=d["title"], assignee=d.get("assignee", ""),
+                                             due_date=d.get("due_date"))
+                         for d in formset.cleaned_data if d.get("keep") and d.get("title")]
+                events = [Event.objects.create(title=d["title"], start=d["start"], end=d.get("end"),
+                                               all_day=d.get("all_day", False),
+                                               memo=f"議事録「{meeting.title}」から登録")
+                          for d in event_formset.cleaned_data if d.get("keep")]
+            request.session.pop(_session_key(meeting), None)
+            messages.success(request, f"ToDo {len(todos)} 件・予定 {len(events)} 件を登録しました。")
             return redirect("planner:meeting_detail", pk=meeting.pk)
     else:
-        initial = [dict(c, due_date=date.fromisoformat(c["due_date"]) if c["due_date"] else None)
-                   for c in request.session.get(key, [])]
-        formset = CandidateFormSet(initial=initial)
-    return render(request, "planner/meeting_confirm.html", {"meeting": meeting, "formset": formset})
+        tasks, events = _stored_candidates(request, meeting)
+        formset = CandidateFormSet(initial=[
+            dict(c, due_date=date.fromisoformat(c["due_date"]) if c["due_date"] else None) for c in tasks
+        ])
+        event_formset = EventCandidateFormSet(prefix=EVENT_PREFIX, initial=[
+            dict(e, start=datetime.fromisoformat(e["start"]) if e["start"] else None,
+                 end=datetime.fromisoformat(e["end"]) if e["end"] else None)
+            for e in events
+        ])
+    return render(request, "planner/meeting_confirm.html",
+                  {"meeting": meeting, "formset": formset, "event_formset": event_formset})
 
 
 # ---- 自作 LLM ----

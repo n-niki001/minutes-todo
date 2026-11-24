@@ -1,13 +1,16 @@
 {% extends "planner/base.html" %}
+{% block title %}{{ heading }} | 議事録 ToDo アシスタント{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block subheading %}{% if form.instance.meeting %}議事録「{{ form.instance.meeting.title }}」から作成{% endif %}{% endblock %}
 {% block content %}
-<h1>{{ heading }}</h1>
-<form method="post" class="card">
+<form method="post" class="card form-card">
   {% csrf_token %}
-  {{ form.as_div }}
-  <p class="actions">
+  {% include "planner/_fields.html" %}
+  <div class="form-actions">
     <button type="submit" class="btn primary">保存</button>
-    <a href="javascript:history.back()">戻る</a>
-    {% if delete_url %}<a class="danger" href="{{ delete_url }}">削除</a>{% endif %}
-  </p>
+    <a class="btn" href="{{ back_url }}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
+    <span class="spacer"></span>
+    {% if delete_url %}<a class="btn danger-outline" href="{{ delete_url }}"><svg class="ico"><use href="#i-trash"/></svg>削除</a>{% endif %}
+  </div>
 </form>
 {% endblock %}

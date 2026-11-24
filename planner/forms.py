@@ -89,3 +89,32 @@ class CandidateForm(forms.Form):
 
 
 CandidateFormSet = forms.formset_factory(CandidateForm, extra=1)
+
+
+class EventCandidateForm(forms.Form):
+    """AI が抽出した予定の候補を、カレンダーに登録する前に確認・修正するためのフォーム。"""
+
+    keep = forms.BooleanField(label="登録", required=False, initial=True)
+    title = forms.CharField(label="予定", max_length=200, required=False)
+    when_text = forms.CharField(label="日時（会話の表現）", max_length=100, required=False,
+                                widget=forms.TextInput(attrs={"readonly": True}))
+    start = forms.DateTimeField(label="開始", required=False, widget=DATETIME_INPUT)
+    end = forms.DateTimeField(label="終了", required=False, widget=DATETIME_INPUT)
+    all_day = forms.BooleanField(label="終日", required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("keep"):
+            return cleaned
+        if not cleaned.get("title"):
+            self.add_error("title", "登録する予定には名前が必要です。")
+        if not cleaned.get("start"):
+            self.add_error("start", "開始日時を入れてください。")
+        start, end = cleaned.get("start"), cleaned.get("end")
+        if start and end and end < start:
+            self.add_error("end", "終了は開始より後にしてください。")
+        return cleaned
+
+
+# 予定は会話に出たときだけ並べればよいので空行は付けず、必要なら画面の「行を追加」で増やす
+EventCandidateFormSet = forms.formset_factory(EventCandidateForm, extra=0)

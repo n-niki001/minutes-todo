@@ -1,11 +1,11 @@
-"""「来週金曜」「11月末」などの期限の表現を、会議日を基準に日付へ変換する。
+"""「来週金曜」「11月末」などの期限や「金曜の18時から」などの日時の表現を、会議日を基準に変換する。
 
 LLM は日付の計算を間違えやすいため、表現の抜き出しだけを LLM に任せ、計算はここで行う。
 読めない表現は None を返し、確認画面で人が入力する。
 """
 import calendar
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 WEEKDAYS = "月火水木金土日"
 DAYS_IN_WEEK = 7
@@ -99,3 +99,72 @@ def parse_due(text, base):
         return d
 
     return None
+
+
+# ---- 予定の日時（「今週金曜の18時から1時間」など） ----
+
+NOON = 12
+MINUTES_IN_HOUR = 60
+HALF_HOUR = 30
+# 「時間」の「時」を時刻と取り違えないよう、直後が「間」のものは除く
+_TIME_RE = re.compile(r"(午前|午後|夕方|夜)?(\d{1,2})(?:時(?!間)(半|(\d{1,2})分)?|:(\d{2}))")
+_DURATION_RE = re.compile(r"(\d+)時間(半)?|(\d+)分(?:間|くらい|ほど|程度)")
+
+
+def _time_at(m):
+    period, hour, half, minute, colon_minute = m.groups()
+    hour = _to_int(hour)
+    if period in ("午後", "夕方", "夜") and hour < NOON:
+        hour += NOON
+    if half == "半":
+        minutes = HALF_HOUR
+    else:
+        minutes = _to_int(minute or colon_minute or 0)
+    try:
+        return time(hour, minutes)
+    except ValueError:
+        return None
+
+
+def parse_times(text):
+    """文中の時刻を最大2つ（開始・終了）返す。「14時〜15時」「13:00-15:00」に対応。"""
+    if not text:
+        return []
+    t = text.replace(" ", "").replace("　", "")
+    times = [tm for tm in (_time_at(m) for m in _TIME_RE.finditer(t)) if tm]
+    return times[:2]
+
+
+def parse_duration(text):
+    """「1時間」「2時間半」「30分くらい」を timedelta にする。読めなければ None。"""
+    if not text:
+        return None
+    m = _DURATION_RE.search(text.replace(" ", "").replace("　", ""))
+    if not m:
+        return None
+    hours, half, minutes = m.groups()
+    if hours:
+        return timedelta(hours=_to_int(hours), minutes=HALF_HOUR if half else 0)
+    return timedelta(minutes=_to_int(minutes))
+
+
+def parse_when(when_text, duration_text, base):
+    """予定の日時の表現を (開始, 終了, 終日か) にする。日付が読めなければ開始は None。
+
+    返す日時はタイムゾーンなし。保存時に Django が設定のタイムゾーン（Asia/Tokyo）として扱う。
+    """
+    day = parse_due(when_text, base)
+    if day is None:
+        return None, None, False
+    times = parse_times(when_text)
+    if not times:
+        return datetime.combine(day, time.min), None, True
+    start = datetime.combine(day, times[0])
+    end = None
+    if len(times) > 1 and times[1] > times[0]:
+        end = datetime.combine(day, times[1])
+    else:
+        duration = parse_duration(duration_text) or parse_duration(when_text)
+        if duration:
+            end = start + duration
+    return start, end, False
