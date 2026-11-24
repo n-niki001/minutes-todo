@@ -30,4 +30,4 @@ class OllamaExtractor:
             text = data["message"]["content"]
         except (KeyError, TypeError) as e:
             raise AIError("Ollama の応答に本文がありません。") from e
-        return parse_response(text, meeting_date, self.label)
+        return parse_response(text, self.label)

@@ -283,8 +283,11 @@ def _stored_candidates(request, meeting):
     return stored.get("tasks", []), stored.get("events", [])
 
 
-def _run_extraction(request, meeting, engine):
-    """AI に抽出させ、候補をセッションに置く。失敗しても手入力で続けられるようにする。"""
+def _run_extraction(request, meeting, engine, auto_title=False):
+    """AI に抽出させ、候補をセッションに置く。失敗しても手入力で続けられるようにする。
+
+    auto_title のときは、AI が付けたタイトルで仮のタイトルを置き換える。
+    """
     try:
         result = ai.extract(engine, meeting.held_on, meeting.body)
     except ai.AIError as e:
@@ -293,7 +296,9 @@ def _run_extraction(request, meeting, engine):
         return
     if result.summary:
         meeting.summary = result.summary
-        meeting.save(update_fields=["summary"])
+    if auto_title and result.title:
+        meeting.title = result.title[:Meeting._meta.get_field("title").max_length]
+    meeting.save(update_fields=["summary", "title"])
     request.session[_session_key(meeting)] = {
         "tasks": [
             {"keep": True, "title": c.title, "assignee": c.assignee, "due_text": c.due_text,
@@ -317,8 +322,12 @@ def meeting_create(request):
         if form.is_valid():
             meeting = form.save(commit=False)
             meeting.body = form.cleaned_data["body"]
+            auto_title = not meeting.title
+            if auto_title:
+                # AI が失敗してもタイトルが空にならないよう、仮の名前を入れておく
+                meeting.title = f"{meeting.held_on:%Y/%m/%d} の会議"
             meeting.save()
-            _run_extraction(request, meeting, form.cleaned_data["engine"])
+            _run_extraction(request, meeting, form.cleaned_data["engine"], auto_title=auto_title)
             return redirect("planner:meeting_confirm", pk=meeting.pk)
     else:
         form = MeetingForm(engine_choices=choices, initial={"held_on": timezone.localdate()})

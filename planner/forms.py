@@ -45,12 +45,14 @@ class MeetingForm(forms.ModelForm):
         fields = ["title", "held_on", "body"]
         widgets = {
             "held_on": DATE_INPUT,
-            "body": forms.Textarea(attrs={"rows": 12}),
+            "body": forms.Textarea(attrs={"rows": 12, "placeholder": "会議の文字起こしや議事録をそのまま貼り付けてください"}),
         }
 
     def __init__(self, *args, engine_choices=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["body"].required = False
+        self.fields["title"].required = False
+        self.fields["title"].help_text = "空欄なら AI が会話の内容から付けます。"
         self.fields["engine"].choices = engine_choices
         if engine_choices:
             self.fields["engine"].initial = engine_choices[0][0]

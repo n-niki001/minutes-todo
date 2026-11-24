@@ -7,92 +7,63 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .ai import AIError, Candidate, ExtractResult
-from .ai.base import parse_response
-from .ai.due_dates import parse_due, parse_when
+from .ai.base import calendar_table, parse_response
 from .models import Event, Meeting, Todo
 
 TUESDAY = date(2026, 11, 10)
 
 
-class ParseDueTests(TestCase):
-    def test_expressions(self):
-        cases = {
-            "来週金曜までに": date(2026, 11, 20),
-            "今週金曜": date(2026, 11, 13),
-            "再来週の月曜": date(2026, 11, 23),
-            "11月末まで": date(2026, 11, 30),
-            "来月末": date(2026, 12, 31),
-            "11月20日": date(2026, 11, 20),
-            "１１月２０日": date(2026, 11, 20),
-            "1月15日": date(2027, 1, 15),  # 会議日より前の月日は翌年
-            "12/3": date(2026, 12, 3),
-            "2026/12/24": date(2026, 12, 24),
-            "明日": date(2026, 11, 11),
-            "金曜まで": date(2026, 11, 13),
-            "火曜まで": date(2026, 11, 17),  # 当日ではなく次の火曜
-            "3日以内": date(2026, 11, 13),
-            "25日": date(2026, 11, 25),
-            "5日": date(2026, 12, 5),
-            "来週中": date(2026, 11, 20),
-        }
-        for text, expected in cases.items():
-            with self.subTest(text=text):
-                self.assertEqual(parse_due(text, TUESDAY), expected)
-
-    def test_unknown_is_none(self):
-        for text in ["", "次回会議までに", "なるべく早く", "2月30日"]:
-            with self.subTest(text=text):
-                self.assertIsNone(parse_due(text, TUESDAY))
-
-
-class ParseWhenTests(TestCase):
-    def test_expressions(self):
-        cases = {
-            ("今週金曜18時から", "1時間くらい"): (datetime(2026, 11, 13, 18), datetime(2026, 11, 13, 19), False),
-            ("来週の木曜の13時から", "2時間"): (datetime(2026, 11, 19, 13), datetime(2026, 11, 19, 15), False),
-            ("12月3日15時〜16時半", ""): (datetime(2026, 12, 3, 15), datetime(2026, 12, 3, 16, 30), False),
-            ("11月20日 13:00-14:30", ""): (datetime(2026, 11, 20, 13), datetime(2026, 11, 20, 14, 30), False),
-            ("明日の午後3時から", "30分ほど"): (datetime(2026, 11, 11, 15), datetime(2026, 11, 11, 15, 30), False),
-            ("12月1日の火曜、10時から", ""): (datetime(2026, 12, 1, 10), None, False),
-            ("12月5日", ""): (datetime(2026, 12, 5), None, True),
-            ("日程は未定", ""): (None, None, False),
-        }
-        for (when, duration), expected in cases.items():
-            with self.subTest(when=when):
-                self.assertEqual(parse_when(when, duration, TUESDAY), expected)
+class PromptTests(TestCase):
+    def test_calendar_table_marks_weeks_and_month_end(self):
+        table = calendar_table(TUESDAY)
+        self.assertIn("2026-11-10 | 火 | 今週・会議日", table)
+        self.assertIn("2026-11-20 | 金 | 来週", table)
+        self.assertIn("2026-11-23 | 月 | 再来週", table)
+        self.assertIn("2026-11-30 | 月 | 3週間後・11月末", table)
+        # 「来月末」も表から引けること
+        self.assertIn("2026-12-31 | 木 |", table)
 
 
 class ParseResponseTests(TestCase):
     def test_converts_tasks_and_dates(self):
-        text = ('{"summary": "要約", "tasks": ['
-                '{"title": "チラシを作成する", "assignee": "佐藤", "due_text": "来週金曜まで"},'
-                '{"title": "", "assignee": "", "due_text": ""},'
-                '{"title": "予算案を確認する", "assignee": "全員", "due_text": ""}]}')
-        result = parse_response(text, TUESDAY, "test")
-        self.assertEqual(result.summary, "要約")
+        text = ('{"title": "展示会準備", "summary": "要約", "tasks": ['
+                '{"title": "チラシを作成する", "assignee": "佐藤", "due_text": "来週金曜まで", "due_date": "2026-11-20"},'
+                '{"title": "", "assignee": "", "due_text": "", "due_date": ""},'
+                '{"title": "予算案を確認する", "assignee": "全員", "due_text": "", "due_date": ""}]}')
+        result = parse_response(text, "test")
+        self.assertEqual((result.title, result.summary), ("展示会準備", "要約"))
         self.assertEqual([c.title for c in result.candidates], ["チラシを作成する", "予算案を確認する"])
         self.assertEqual(result.candidates[0].due_date, date(2026, 11, 20))
         self.assertIsNone(result.candidates[1].due_date)
 
     def test_converts_events(self):
         text = ('{"summary": "", "tasks": [], "events": ['
-                '{"title": "主催者との最終確認", "when_text": "今週金曜18時から", "duration_text": "1時間くらい"},'
-                '{"title": "次回定例", "when_text": "12月1日", "duration_text": ""},'
-                '{"title": "顔合わせ", "when_text": "そのうち", "duration_text": ""}]}')
-        events = parse_response(text, TUESDAY, "test").events
+                '{"title": "最終確認", "when_text": "今週金曜18時から", "start": "2026-11-13T18:00", "end": "2026-11-13T19:00", "all_day": false},'
+                '{"title": "次回定例", "when_text": "12月1日", "start": "2026-12-01", "end": "", "all_day": true},'
+                '{"title": "顔合わせ", "when_text": "そのうち", "start": "", "end": "", "all_day": false},'
+                '{"title": "終了が前", "when_text": "", "start": "2026-11-13T18:00", "end": "2026-11-13T17:00", "all_day": false}]}')
+        events = parse_response(text, "test").events
         self.assertEqual((events[0].start, events[0].end, events[0].all_day),
                          (datetime(2026, 11, 13, 18), datetime(2026, 11, 13, 19), False))
         self.assertEqual((events[1].start, events[1].all_day), (datetime(2026, 12, 1), True))
         self.assertIsNone(events[2].start)
+        self.assertIsNone(events[3].end)
 
-    def test_missing_events_key_is_ok(self):
-        # 予定に対応する前の形の応答（events なし）でも読める
-        result = parse_response('{"summary": "", "tasks": []}', TUESDAY, "test")
-        self.assertEqual(result.events, [])
+    def test_invalid_dates_become_none(self):
+        # AI が形式の違う値を返しても落ちず、確認画面で人が直せるよう空にする
+        text = ('{"summary": "", "tasks": [{"title": "a", "assignee": "", "due_text": "", "due_date": "来週"}],'
+                ' "events": [{"title": "b", "when_text": "", "start": "2026-02-30T10:00", "end": "", "all_day": false}]}')
+        result = parse_response(text, "test")
+        self.assertIsNone(result.candidates[0].due_date)
+        self.assertIsNone(result.events[0].start)
+
+    def test_missing_keys_are_ok(self):
+        result = parse_response('{"summary": "", "tasks": []}', "test")
+        self.assertEqual((result.events, result.title), ([], ""))
 
     def test_broken_json_raises(self):
         with self.assertRaises(AIError):
-            parse_response("JSON ではない", TUESDAY, "test")
+            parse_response("JSON ではない", "test")
 
 
 class ViewTests(TestCase):
@@ -177,6 +148,23 @@ class ViewTests(TestCase):
             "title": "定例", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
         }, follow=True)
         self.assertContains(res, "手入力で登録できます")
+        # タイトル空欄で AI も失敗したときは、仮のタイトルが残る
+        self.client.post(reverse("planner:meeting_create"), {
+            "title": "", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+        })
+        self.assertTrue(Meeting.objects.filter(title="2026/11/10 の会議").exists())
+
+    @mock.patch("planner.views.ai.extract")
+    def test_blank_title_uses_ai_title(self, extract):
+        extract.return_value = ExtractResult("要約", [], "テスト AI", [], "展示会準備の打ち合わせ")
+        self.client.post(reverse("planner:meeting_create"), {
+            "title": "", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+        })
+        self.client.post(reverse("planner:meeting_create"), {
+            "title": "自分で付けた名前", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+        })
+        self.assertEqual(sorted(Meeting.objects.values_list("title", flat=True)),
+                         ["展示会準備の打ち合わせ", "自分で付けた名前"])
 
     def test_gemini_hidden_without_key(self):
         with override_settings(GEMINI_API_KEY=""):

@@ -24,4 +24,4 @@ class GeminiExtractor:
             text = data["candidates"][0]["content"]["parts"][0]["text"]
         except (KeyError, IndexError, TypeError) as e:
             raise AIError("Gemini の応答に本文がありません。") from e
-        return parse_response(text, meeting_date, self.label)
+        return parse_response(text, self.label)
