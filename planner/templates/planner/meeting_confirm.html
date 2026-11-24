@@ -1,0 +1,27 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<h1>ToDo の確認：{{ meeting.title }}</h1>
+{% if meeting.summary %}<p class="card pre">{{ meeting.summary }}</p>{% endif %}
+<p class="note">AI の結果は間違うことがあります。直してから保存してください。保存しない行はチェックを外します。最後の空行は手入力用です。</p>
+<form method="post">
+  {% csrf_token %}
+  {{ formset.management_form }}
+  {{ formset.non_form_errors }}
+  <table class="list">
+    <thead><tr><th>保存</th><th>タスク</th><th>担当者</th><th>期限（原文）</th><th>期限</th></tr></thead>
+    <tbody>
+    {% for f in formset %}
+      <tr>
+        <td>{{ f.keep }}</td>
+        <td>{{ f.title }}{{ f.title.errors }}</td>
+        <td>{{ f.assignee }}</td>
+        <td>{{ f.due_text }}</td>
+        <td>{{ f.due_date }}{{ f.due_date.errors }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="actions"><button type="submit" class="btn primary">ToDo に保存</button>
+    <a href="{% url 'planner:meeting_detail' meeting.pk %}">保存せずに戻る</a></p>
+</form>
+{% endblock %}

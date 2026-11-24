@@ -10,17 +10,23 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# 秘密情報や AI の接続先はコードに書かず .env から読む
+load_dotenv(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-07ot0*vdejb@3i=59)7tq9qxo!rakdzxs6q#aux$yb8i8!*8t%"
+SECRET_KEY = os.environ["SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -37,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "planner",
 ]
 
 MIDDLEWARE = [
@@ -45,6 +52,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # 全画面をログイン必須にする（ログイン画面は自動で除外される）
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -102,9 +111,10 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = "ja"
 
-TIME_ZONE = "UTC"
+# 「来週金曜」などの期限を日本の日付で計算するため
+TIME_ZONE = "Asia/Tokyo"
 
 USE_I18N = True
 
@@ -115,6 +125,25 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "planner:calendar"
+LOGOUT_REDIRECT_URL = "login"
+
+
+# AI（議事録からの ToDo 抽出）
+# https://github.com/ollama/ollama/blob/main/docs/api.md
+
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b-q4_K_M")
+# 未設定なら画面で Gemini を選べないようにする
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+# 初回はモデルの読み込みで1分ほどかかるため長めにする
+AI_TIMEOUT_SEC = int(os.environ.get("AI_TIMEOUT_SEC", "180"))
+
+# 自作 LLM（タスク名の入力補完）の学習済み重み
+TINYGPT_WEIGHTS = BASE_DIR / "models" / "tinygpt.pt"
 
 
 # Email

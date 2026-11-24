@@ -1,0 +1,10 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<h1>ログイン</h1>
+<form method="post" class="card narrow">
+  {% csrf_token %}
+  {{ form.as_div }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <p class="actions"><button type="submit" class="btn primary">ログイン</button></p>
+</form>
+{% endblock %}

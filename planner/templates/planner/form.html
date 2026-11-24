@@ -1,0 +1,13 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<form method="post" class="card">
+  {% csrf_token %}
+  {{ form.as_div }}
+  <p class="actions">
+    <button type="submit" class="btn primary">保存</button>
+    <a href="javascript:history.back()">戻る</a>
+    {% if delete_url %}<a class="danger" href="{{ delete_url }}">削除</a>{% endif %}
+  </p>
+</form>
+{% endblock %}

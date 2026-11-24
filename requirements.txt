@@ -1,4 +1,17 @@
-﻿asgiref==3.13.0
+# PyTorch は GPU（CUDA 12.8）版を使うため配布元を追加する
+--extra-index-url https://download.pytorch.org/whl/cu128
+asgiref==3.13.0
 Django==6.1.3
+filelock==4.2.4
+fsspec==2026.9.0
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+mpmath==1.3.0
+networkx==3.7
+python-dotenv==1.2.4
+setuptools==78.1.0
 sqlparse==0.6.1
+sympy==1.14.0
+torch==2.11.0+cu128
+typing_extensions==4.16.0
 tzdata==2026.6

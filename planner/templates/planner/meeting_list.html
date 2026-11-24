@@ -1,0 +1,21 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<div class="toolbar">
+  <h1>議事録</h1>
+  <a class="btn primary" href="{% url 'planner:meeting_create' %}">＋ 議事録を入れる</a>
+</div>
+<table class="list">
+  <thead><tr><th>開催日</th><th>タイトル</th><th>ToDo</th></tr></thead>
+  <tbody>
+  {% for m in object_list %}
+    <tr>
+      <td>{{ m.held_on|date:"Y/n/j" }}</td>
+      <td><a href="{% url 'planner:meeting_detail' m.pk %}">{{ m.title }}</a></td>
+      <td>{{ m.todos.count }} 件</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3">議事録はまだありません。</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<h1>議事録から ToDo を作る</h1>
+<form method="post" enctype="multipart/form-data" class="card" id="meeting-form">
+  {% csrf_token %}
+  {{ form.as_div }}
+  <p class="actions">
+    <button type="submit" class="btn primary">保存して AI で抽出</button>
+    <span class="note" id="wait" hidden>AI が読んでいます…（初回はモデルの読み込みで1分ほどかかります）</span>
+  </p>
+</form>
+<script>
+  document.getElementById("meeting-form").addEventListener("submit", () => {
+    document.getElementById("wait").hidden = false;
+  });
+</script>
+{% endblock %}

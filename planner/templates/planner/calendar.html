@@ -1,0 +1,23 @@
+{% extends "planner/base.html" %}
+{% load static %}
+{% block content %}
+<div class="toolbar">
+  <a class="btn" href="{% url 'planner:event_create' %}">＋ 予定</a>
+  <a class="btn" href="{% url 'planner:todo_create' %}">＋ ToDo</a>
+  <a class="btn primary" href="{% url 'planner:meeting_create' %}">議事録から ToDo を作る</a>
+  <span class="legend"><i style="background:#2b8a3e"></i>予定 <i style="background:#d9480f"></i>未着手 <i style="background:#1971c2"></i>進行中 <i style="background:#868e96"></i>完了</span>
+</div>
+<div id="calendar" data-feed="{% url 'planner:calendar_feed' %}"
+     data-event-new="{% url 'planner:event_create' %}" data-todo-new="{% url 'planner:todo_create' %}"></div>
+
+<dialog id="add-dialog">
+  <p id="add-date"></p>
+  <p><a class="btn" id="add-event">予定を追加</a> <a class="btn" id="add-todo">ToDo を追加</a></p>
+  <form method="dialog"><button class="link">閉じる</button></form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/ja.global.min.js"></script>
+<script src="{% static 'planner/calendar.js' %}"></script>
+{% endblock %}

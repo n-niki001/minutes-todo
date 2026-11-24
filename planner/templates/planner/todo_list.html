@@ -1,0 +1,38 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<div class="toolbar">
+  <h1>ToDo</h1>
+  <a class="btn" href="{% url 'planner:todo_create' %}">＋ ToDo</a>
+  <span class="filters">
+    <a href="?" {% if not status_filter %}class="on"{% endif %}>未完了</a>
+    {% for value, label in statuses %}
+      <a href="?status={{ value }}" {% if status_filter == value %}class="on"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="?status=all" {% if status_filter == "all" %}class="on"{% endif %}>すべて</a>
+  </span>
+</div>
+<table class="list">
+  <thead><tr><th>期限</th><th>タスク</th><th>担当者</th><th>議事録</th><th>状態</th></tr></thead>
+  <tbody>
+  {% for t in object_list %}
+    <tr class="{% if t.is_overdue %}overdue{% elif t.is_soon %}soon{% endif %}">
+      <td>{{ t.due_date|date:"n/j(D)"|default:"―" }}</td>
+      <td><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a></td>
+      <td>{{ t.assignee|default:"―" }}</td>
+      <td>{% if t.meeting %}<a href="{% url 'planner:meeting_detail' t.meeting.pk %}">{{ t.meeting.title }}</a>{% else %}―{% endif %}</td>
+      <td>
+        <form method="post" action="{% url 'planner:todo_set_status' t.pk %}" class="inline">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <select name="status" onchange="this.form.submit()">
+            {% for value, label in statuses %}<option value="{{ value }}" {% if t.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5">ToDo はありません。</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="note">赤: 期限切れ / 黄: 3日以内</p>
+{% endblock %}

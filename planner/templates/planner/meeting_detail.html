@@ -1,0 +1,27 @@
+{% extends "planner/base.html" %}
+{% block content %}
+<div class="toolbar">
+  <h1>{{ meeting.title }}</h1>
+  <span class="note">{{ meeting.held_on|date:"Y/n/j(D)" }}</span>
+</div>
+{% if meeting.summary %}<section class="card"><h2>要約</h2><p class="pre">{{ meeting.summary }}</p></section>{% endif %}
+<section class="card">
+  <h2>ToDo</h2>
+  <ul>
+    {% for t in meeting.todos.all %}
+      <li><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a>
+        （{{ t.assignee|default:"担当未定" }} / {{ t.due_date|date:"n/j"|default:"期限なし" }} / {{ t.get_status_display }}）</li>
+    {% empty %}
+      <li>まだありません。</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="{% url 'planner:meeting_extract' meeting.pk %}" class="inline">
+    {% csrf_token %}
+    <select name="engine">{% for value, label in engines %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+    <button type="submit" class="btn">AI でもう一度抽出</button>
+  </form>
+  <a class="btn" href="{% url 'planner:meeting_confirm' meeting.pk %}">手入力で追加</a>
+</section>
+<section class="card"><h2>本文</h2><p class="pre">{{ meeting.body }}</p></section>
+<p><a class="danger" href="{% url 'planner:meeting_delete' meeting.pk %}">この議事録を削除</a></p>
+{% endblock %}
