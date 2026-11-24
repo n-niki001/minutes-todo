@@ -37,7 +37,8 @@ class EventForm(forms.ModelForm):
 
 class MeetingForm(forms.ModelForm):
     # 貼り付けの代わりに .txt から本文を読み込めるようにする
-    upload = forms.FileField(label=".txt から読み込む", required=False)
+    upload = forms.FileField(label=".txt から読み込む", required=False,
+                             widget=forms.FileInput(attrs={"accept": ".txt,text/plain", "class": "visually-hidden"}))
     engine = forms.ChoiceField(label="使う AI", widget=forms.RadioSelect)
 
     class Meta:

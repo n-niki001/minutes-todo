@@ -208,6 +208,22 @@
     });
   });
 
+  // ---- ファイル選択：選んだファイル名を表示し、取り消せるようにする ----
+  $$("[data-file-field]").forEach((field) => {
+    const input = $("input[type=file]", field);
+    const name = $("[data-file-name]", field);
+    const clear = $("[data-file-clear]", field);
+    const show = () => {
+      const file = input.files[0];
+      name.textContent = file ? `${file.name}（${Math.ceil(file.size / 1024)} KB）` : "選択されていません";
+      field.classList.toggle("has-file", Boolean(file));
+      clear.hidden = !file;
+    };
+    input.addEventListener("change", show);
+    clear.addEventListener("click", () => { input.value = ""; show(); });
+    show();
+  });
+
   // ---- 議事録の候補確認：登録しない行を薄くし、件数をボタンに出し、行を追加できるようにする ----
   const confirmForm = $("#confirm-form");
   if (confirmForm) {

@@ -57,12 +57,32 @@ document.addEventListener("DOMContentLoaded", () => {
     initialView: "dayGridMonth",
     headerToolbar: { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,listMonth" },
     buttonText: { listMonth: "リスト" },
+    titleFormat: { year: "numeric", month: "long" },
     height: "auto",
+    // その月に必要な週だけ出し、空の6週目で縦に間延びしないようにする
+    fixedWeekCount: false,
     dayMaxEvents: 3,
+    moreLinkText: (n) => `ほか ${n} 件`,
     nowIndicator: true,
     events: el.dataset.feed,
+    // 時刻のある予定も点ではなく帯で表示し、ToDo と見た目をそろえる
+    eventDisplay: "block",
+    eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
+    dayHeaderFormat: { weekday: "short" },
+    // 週表示は業務時間帯を中心に見せる
+    slotMinTime: "07:00:00",
+    slotMaxTime: "22:00:00",
+    slotLabelFormat: { hour: "numeric", minute: "2-digit", hour12: false },
+    allDayText: "終日",
     // 「1日」の「日」を省いて数字だけにし、すっきり見せる
     dayCellContent: (arg) => ({ html: String(arg.date.getDate()) }),
+    // 色は CSS 変数で渡し、淡い背景＋左の色帯で見せる（濃い塗りつぶしは文字が読みにくいため）
+    eventDidMount: (info) => {
+      const p = info.event.extendedProps;
+      info.el.style.setProperty("--ev", info.event.backgroundColor);
+      info.el.classList.add(`kind-${p.kind || "event"}`);
+      if (p.done) info.el.classList.add("is-done");
+    },
     eventMouseEnter: showTip,
     eventMouseLeave: hideTip,
     eventClick: hideTip,

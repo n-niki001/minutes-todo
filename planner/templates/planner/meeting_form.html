@@ -13,7 +13,13 @@
     <label>{{ form.engine.label }}</label>
     <div class="engine-choices">
       {% for r in form.engine %}<label for="{{ r.id_for_label }}">{{ r.tag }}{{ r.choice_label }}</label>{% endfor %}
+      {# 使えない AI も並べ、何を設定すれば使えるかを示す（選べないようにする） #}
+      {% for e in unavailable_engines %}
+        <label class="disabled" title=".env に {{ e.setting }} を設定すると使えます">
+          <input type="radio" disabled>{{ e.label }}<small>API キー未設定</small></label>
+      {% endfor %}
     </div>
+    {% if unavailable_engines %}<p class="help">グレーの AI は、.env に API キー（{% for e in unavailable_engines %}{{ e.setting }}{% if not forloop.last %}、{% endif %}{% endfor %}）を設定してサーバーを再起動すると選べます。</p>{% endif %}
     {{ form.engine.errors }}
   </div>
 
@@ -29,7 +35,13 @@
 
   <div class="field">
     <label for="{{ form.upload.id_for_label }}">{{ form.upload.label }}</label>
-    <span class="file-pick"><svg class="ico"><use href="#i-upload"/></svg>{{ form.upload }}</span>
+    {# ブラウザ標準のファイル選択は見た目が揃わないので隠し、ラベルをボタンとして使う #}
+    <div class="file-field" data-file-field>
+      {{ form.upload }}
+      <label for="{{ form.upload.id_for_label }}" class="btn"><svg class="ico"><use href="#i-upload"/></svg>ファイルを選択</label>
+      <span class="file-name" data-file-name>選択されていません</span>
+      <button type="button" class="btn ghost sm" data-file-clear hidden><svg class="ico"><use href="#i-x"/></svg>取り消す</button>
+    </div>
     {{ form.upload.errors }}
   </div>
 

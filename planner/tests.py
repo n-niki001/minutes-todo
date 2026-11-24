@@ -8,6 +8,8 @@ from django.utils import timezone
 
 from .ai import AIError, Candidate, ExtractResult
 from .ai.base import calendar_table, parse_response
+from .ai.http import post_json
+from .ai.openai_compat import OpenAICompatExtractor
 from .models import Event, Meeting, Todo
 
 TUESDAY = date(2026, 11, 10)
@@ -64,6 +66,71 @@ class ParseResponseTests(TestCase):
     def test_broken_json_raises(self):
         with self.assertRaises(AIError):
             parse_response("JSON ではない", "test")
+
+
+class OpenAICompatExtractorTests(TestCase):
+    def setUp(self):
+        self.ex = OpenAICompatExtractor("Groq", "https://example.test/v1/chat/completions", "secret-key",
+                                        "some/model", 30)
+
+    @mock.patch("planner.ai.openai_compat.post_json")
+    def test_sends_schema_and_reads_content(self, post_json):
+        post_json.return_value = {"choices": [{"message": {"content": (
+            '{"title": "定例", "summary": "要約", "tasks": [{"title": "資料を作る", "assignee": "佐藤",'
+            ' "due_text": "金曜まで", "due_date": "2026-11-13"}], "events": []}')}}]}
+        result = self.ex.extract(TUESDAY, "本文")
+
+        url, body, timeout = post_json.call_args.args
+        self.assertEqual(url, "https://example.test/v1/chat/completions")
+        self.assertEqual(body["model"], "some/model")
+        self.assertEqual(body["response_format"]["type"], "json_schema")
+        self.assertEqual(post_json.call_args.kwargs["headers"], {"Authorization": "Bearer secret-key"})
+        self.assertEqual(result.engine_label, "Groq（some/model）")
+        self.assertEqual(result.candidates[0].due_date, date(2026, 11, 13))
+
+    @mock.patch("planner.ai.openai_compat.post_json", return_value={"choices": [{"message": {"content": None}}]})
+    def test_empty_content_raises(self, _):
+        with self.assertRaises(AIError):
+            self.ex.extract(TUESDAY, "本文")
+
+    @mock.patch("planner.ai.openai_compat.post_json", return_value={"error": "x"})
+    def test_unexpected_shape_raises(self, _):
+        with self.assertRaises(AIError):
+            self.ex.extract(TUESDAY, "本文")
+
+
+class PostJsonRetryTests(TestCase):
+    @staticmethod
+    def _http_error(code):
+        import io
+        import urllib.error
+        return urllib.error.HTTPError("https://example.test", code, "err", {}, io.BytesIO(b'{"error": "busy"}'))
+
+    @mock.patch("planner.ai.http.time.sleep")
+    @mock.patch("planner.ai.http.urllib.request.urlopen")
+    def test_retries_when_busy_then_succeeds(self, urlopen, sleep):
+        import io
+        ok = mock.MagicMock()
+        ok.__enter__.return_value = io.BytesIO(b'{"ok": true}')
+        urlopen.side_effect = [self._http_error(503), ok]
+        self.assertEqual(post_json("https://example.test", {}, 5), {"ok": True})
+        self.assertEqual(urlopen.call_count, 2)
+        sleep.assert_called_once()
+
+    @mock.patch("planner.ai.http.time.sleep")
+    @mock.patch("planner.ai.http.urllib.request.urlopen")
+    def test_gives_up_after_retries(self, urlopen, _):
+        urlopen.side_effect = lambda *a, **k: (_ for _ in ()).throw(self._http_error(503))
+        with self.assertRaisesRegex(AIError, "混雑"):
+            post_json("https://example.test", {}, 5)
+        self.assertEqual(urlopen.call_count, 3)
+
+    @mock.patch("planner.ai.http.urllib.request.urlopen")
+    def test_other_errors_are_not_retried(self, urlopen):
+        urlopen.side_effect = self._http_error(401)
+        with self.assertRaisesRegex(AIError, "HTTP 401"):
+            post_json("https://example.test", {}, 5)
+        self.assertEqual(urlopen.call_count, 1)
 
 
 class ViewTests(TestCase):
@@ -166,11 +233,28 @@ class ViewTests(TestCase):
         self.assertEqual(sorted(Meeting.objects.values_list("title", flat=True)),
                          ["展示会準備の打ち合わせ", "自分で付けた名前"])
 
-    def test_gemini_hidden_without_key(self):
-        with override_settings(GEMINI_API_KEY=""):
-            self.assertNotContains(self.client.get(reverse("planner:meeting_create")), "Gemini")
-        with override_settings(GEMINI_API_KEY="dummy"):
-            self.assertContains(self.client.get(reverse("planner:meeting_create")), "Gemini")
+    def test_engines_without_key_are_shown_disabled(self):
+        no_keys = {"GEMINI_API_KEY": "", "GROQ_API_KEY": "", "OPENROUTER_API_KEY": ""}
+        with override_settings(**no_keys):
+            res = self.client.get(reverse("planner:meeting_create"))
+            # 選択肢としては見せるが、選べないようにして設定名を案内する
+            self.assertEqual([v for v, _ in res.context["form"].fields["engine"].choices], ["ollama"])
+            for name in ["Gemini", "Groq", "OpenRouter"]:
+                self.assertContains(res, f"{name}（")
+            self.assertContains(res, "API キー未設定", count=3)
+            self.assertContains(res, "GROQ_API_KEY")
+            # キーのない AI を送っても受け付けない
+            res = self.client.post(reverse("planner:meeting_create"), {
+                "title": "定例", "held_on": "2026-11-10", "body": "本文", "engine": "groq"})
+            self.assertEqual(res.status_code, 200)
+            self.assertFalse(Meeting.objects.exists())
+
+    def test_engines_with_key_are_selectable(self):
+        with override_settings(GEMINI_API_KEY="dummy", GROQ_API_KEY="dummy", OPENROUTER_API_KEY="dummy"):
+            res = self.client.get(reverse("planner:meeting_create"))
+            self.assertEqual([v for v, _ in res.context["form"].fields["engine"].choices],
+                             ["ollama", "gemini", "groq", "openrouter"])
+            self.assertNotContains(res, "API キー未設定")
 
     def test_set_status_returns_json_for_fetch(self):
         t = Todo.objects.create(title="資料を作る")

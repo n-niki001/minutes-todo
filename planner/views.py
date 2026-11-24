@@ -79,11 +79,10 @@ def calendar_feed(request):
 
     items = []
     for t in todos:
-        mark = "✔" if t.status == Todo.Status.DONE else "☐"
         who = f"（{t.assignee}）" if t.assignee else ""
         items.append({
             "id": f"todo-{t.pk}",
-            "title": f"{mark} {t.title}{who}",
+            "title": f"{t.title}{who}",
             "start": t.due_date.isoformat(),
             "allDay": True,
             "url": reverse("planner:todo_update", args=[t.pk]),
@@ -91,6 +90,7 @@ def calendar_feed(request):
             # ツールチップ用の詳細（表示は JS 側で textContent に入れる）
             "extendedProps": {
                 "kind": "todo", "name": t.title, "status": t.get_status_display(),
+                "done": t.status == Todo.Status.DONE,
                 "assignee": t.assignee, "meeting": t.meeting.title if t.meeting else "",
                 "memo": t.memo[:TIP_MEMO_CHARS],
             },
@@ -254,7 +254,7 @@ class MeetingDetailView(DetailView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["engines"] = ai.engine_choices()
+        ctx["engines"] = ai.engine_options()
         return ctx
 
 
@@ -332,7 +332,8 @@ def meeting_create(request):
     else:
         form = MeetingForm(engine_choices=choices, initial={"held_on": timezone.localdate()})
     return render(request, "planner/meeting_form.html",
-                  {"form": form, "title_fields": [form["title"], form["held_on"]]})
+                  {"form": form, "title_fields": [form["title"], form["held_on"]],
+                   "unavailable_engines": [e for e in ai.engine_options() if not e["available"]]})
 
 
 @require_POST

@@ -43,7 +43,8 @@ kbd { font: 11px/1 Consolas, monospace; padding: 2px 5px; border-radius: 4px; ba
 /* ---- 全体の骨組み：左サイドバー＋右の本体 ---- */
 body.app { display: flex; min-height: 100vh; }
 .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-main { padding: 20px 24px 40px; width: 100%; max-width: 1280px; }
+/* 広い画面でも左に寄らないよう、本文は中央に置く */
+main { padding: 24px 32px 48px; width: 100%; max-width: 1400px; margin: 0 auto; }
 
 .sidebar { width: var(--side-w); flex: none; background: var(--side-bg); color: var(--side-fg);
            display: flex; flex-direction: column; padding: 16px 12px; position: sticky; top: 0; height: 100vh; }
@@ -64,7 +65,8 @@ main { padding: 20px 24px 40px; width: 100%; max-width: 1280px; }
 .side-foot .btn { width: 100%; justify-content: flex-start; color: var(--side-fg); }
 .side-foot .btn:hover { background: rgba(255, 255, 255, .06); color: #fff; }
 
-.topbar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--surface);
+/* 見出しの左右の位置を、中央寄せした本文の端にそろえる */
+.topbar { display: flex; align-items: center; gap: 12px; padding: 12px max(32px, calc((100% - 1400px) / 2 + 32px)); background: var(--surface);
           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
 .page-title { flex: 1; min-width: 0; }
 .page-title .sub { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
@@ -128,7 +130,8 @@ main { padding: 20px 24px 40px; width: 100%; max-width: 1280px; }
 .callout .ico { margin-top: 3px; }
 
 /* ---- フォーム ---- */
-.form-card { max-width: 720px; }
+/* 入力画面は横に広がりすぎると読みにくいので、幅を抑えて中央に置く */
+.form-card { max-width: 880px; margin-left: auto; margin-right: auto; }
 .field { margin-bottom: 16px; }
 .field > label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
 .field .req { color: var(--danger); margin-left: 4px; font-weight: 400; font-size: .8rem; }
@@ -153,11 +156,20 @@ textarea { resize: vertical; line-height: 1.6; }
                         border-radius: 6px; cursor: pointer; font-weight: 500; transition: border-color .15s, background .15s; }
 .engine-choices label:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 .engine-choices input { accent-color: var(--primary); }
+.engine-choices label.disabled { cursor: not-allowed; color: var(--muted); background: #f9fafb; border-style: dashed; }
+.engine-choices label small { font-size: .72rem; font-weight: 400; background: #e5e7eb; border-radius: 999px; padding: 0 8px; }
 .dropzone { position: relative; }
 .dropzone.drag textarea { border-color: var(--primary); border-style: dashed; background: var(--primary-soft); }
 .dropzone .counter { position: absolute; right: 10px; bottom: 8px; font-size: .75rem; color: var(--muted); pointer-events: none; }
-.file-pick { display: inline-flex; align-items: center; gap: 8px; }
-.file-pick input[type=file] { font-size: .85rem; }
+/* 画面からは隠すが、ラベルのクリックやキーボード操作では使えるようにする */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+                   clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.file-field { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px;
+              border: 1px dashed var(--line-strong); border-radius: 6px; background: #f9fafb; }
+.file-field .file-name { color: var(--muted); font-size: .9rem; }
+.file-field.has-file { border-style: solid; border-color: var(--primary); background: var(--primary-soft); }
+.file-field.has-file .file-name { color: var(--fg); font-weight: 500; }
+.file-field input:focus-visible + label { box-shadow: 0 0 0 3px rgba(29, 78, 216, .3); }
 
 /* ---- 一覧表 ---- */
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
@@ -240,23 +252,58 @@ textarea { resize: vertical; line-height: 1.6; }
 .legend { display: flex; gap: 14px; font-size: .85rem; color: var(--fg-soft); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; }
-#calendar { background: var(--surface); padding: 16px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow);
-  --fc-border-color: var(--line); --fc-button-bg-color: #fff; --fc-button-border-color: var(--line-strong); --fc-button-text-color: var(--fg);
+#calendar { background: var(--surface); padding: 20px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow);
+  --fc-border-color: #eef0f3; --fc-button-bg-color: #fff; --fc-button-border-color: var(--line-strong); --fc-button-text-color: var(--fg);
   --fc-button-hover-bg-color: #f3f4f6; --fc-button-hover-border-color: #9ca3af; --fc-button-active-bg-color: var(--primary);
-  --fc-button-active-border-color: var(--primary); --fc-today-bg-color: #eff6ff; --fc-event-border-color: transparent; }
-#calendar .fc-button { font-size: .85rem; padding: 5px 12px; box-shadow: none !important; }
+  --fc-button-active-border-color: var(--primary); --fc-today-bg-color: #f5f9ff; --fc-event-border-color: transparent;
+  --fc-neighbor-dimmed: .4; --fc-now-indicator-color: var(--danger); }
+/* ツールバー：月の名前を大きく、ボタンは控えめに */
+#calendar .fc-header-toolbar { margin-bottom: 16px; }
+#calendar .fc-toolbar-title { font-size: 1.4rem; font-weight: 700; letter-spacing: .02em; }
+#calendar .fc-button { font-size: .85rem; padding: 6px 14px; box-shadow: none !important; font-weight: 500; }
 #calendar .fc-button-active { color: #fff; }
-#calendar .fc-toolbar-title { font-size: 1.2rem; font-weight: 700; }
-#calendar .fc-col-header-cell-cushion { color: var(--fg-soft); font-weight: 600; font-size: .85rem; padding: 6px; }
-#calendar .fc-daygrid-day-number { color: var(--fg-soft); font-size: .85rem; }
+#calendar .fc-today-button { margin-left: 8px !important; }
+#calendar .fc-button:disabled { opacity: .5; }
+/* 外枠は角を丸め、曜日の見出しは薄い帯にする */
+#calendar .fc-scrollgrid { border-radius: 6px; overflow: hidden; border-color: var(--line); }
+#calendar .fc-col-header-cell { background: #f9fafb; }
+#calendar .fc-col-header-cell-cushion { color: var(--fg-soft); font-weight: 600; font-size: .8rem; padding: 8px; }
 #calendar .fc-day-sat .fc-col-header-cell-cushion, #calendar .fc-day-sat .fc-daygrid-day-number { color: #1d4ed8; }
 #calendar .fc-day-sun .fc-col-header-cell-cushion, #calendar .fc-day-sun .fc-daygrid-day-number { color: #b91c1c; }
-#calendar .fc-day-today .fc-daygrid-day-number { background: var(--primary); color: #fff; border-radius: 999px; min-width: 24px; text-align: center; margin: 2px; padding: 1px 6px; }
+/* 日付のマス：高さを確保し、土日は薄く色を付けて平日と区別する */
+#calendar .fc-daygrid-day-frame { min-height: 118px; padding: 2px; }
+#calendar .fc-daygrid-day.fc-day-sat { background: #fafbff; }
+#calendar .fc-daygrid-day.fc-day-sun { background: #fffafa; }
+#calendar .fc-daygrid-day.fc-day-today { background: var(--fc-today-bg-color); }
+#calendar .fc-daygrid-day-top { flex-direction: row; padding: 4px 4px 2px; }
+#calendar .fc-daygrid-day-number { color: var(--fg-soft); font-size: .85rem; font-weight: 600; min-width: 26px; height: 26px;
+                                   display: grid; place-items: center; padding: 0; border-radius: 999px; }
+#calendar .fc-day-today .fc-daygrid-day-number { background: var(--primary); color: #fff; }
+#calendar .fc-day-other .fc-daygrid-day-top { opacity: .4; }
 #calendar .fc-daygrid-day { cursor: pointer; transition: background .1s; }
-#calendar .fc-daygrid-day:hover { background: #f9fafb; }
-#calendar .fc-event { border-radius: 4px; padding: 1px 4px; font-size: .8rem; cursor: pointer; }
-#calendar .fc-event:hover { filter: brightness(.92); }
-#calendar a.fc-event:hover { text-decoration: none; }
+#calendar .fc-daygrid-day:hover { background: #f3f6fb; }
+/* 予定・ToDo：濃い塗りつぶしをやめ、淡い背景＋左の色帯にする（色は JS が --ev に入れる） */
+#calendar .fc-event { --ev: var(--primary); cursor: pointer; font-size: .78rem; line-height: 1.35; padding: 2px 6px; margin: 1px 4px 2px;
+                      border: 0 !important; border-left: 3px solid var(--ev) !important; border-radius: 4px;
+                      background: color-mix(in srgb, var(--ev) 12%, #fff) !important; box-shadow: none; }
+#calendar .fc-event, #calendar .fc-event .fc-event-main { color: color-mix(in srgb, var(--ev) 70%, #111827) !important; }
+#calendar .fc-event:hover { background: color-mix(in srgb, var(--ev) 22%, #fff) !important; text-decoration: none; }
+#calendar .fc-event-time { font-weight: 700; margin-right: 4px; font-variant-numeric: tabular-nums; }
+#calendar .fc-event-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+#calendar .fc-event.is-done { opacity: .55; }
+#calendar .fc-event.is-done .fc-event-title { text-decoration: line-through; }
+#calendar .fc-daygrid-more-link { font-size: .75rem; color: var(--primary); margin-left: 6px; font-weight: 600; }
+/* 週表示 */
+#calendar .fc-timegrid-slot { height: 2.4em; }
+#calendar .fc-timegrid-slot-label-cushion, #calendar .fc-timegrid-axis-cushion { font-size: .75rem; color: var(--muted); }
+#calendar .fc-timegrid-event { margin: 0 2px; }
+#calendar .fc-timegrid-event .fc-event-main { padding: 2px 2px; }
+/* リスト表示 */
+#calendar .fc-list { border-radius: 6px; overflow: hidden; }
+#calendar .fc-list-day-cushion { background: #f9fafb; font-size: .85rem; }
+#calendar .fc-list-event { margin: 0; border-left: 0 !important; background: none !important; }
+#calendar .fc-list-event-dot { border-color: var(--ev); }
+#calendar .fc-list-event:hover td { background: #f3f6fb; }
 
 .tip { position: fixed; z-index: 90; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
        box-shadow: var(--shadow-pop); padding: 12px 14px; width: 280px; font-size: .85rem; pointer-events: none;
