@@ -10,11 +10,11 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django.views.decorators.http import require_POST
-from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView
 
 from . import ai
 from .forms import CandidateFormSet, EventCandidateFormSet, EventForm, MeetingForm, TodoForm
-from .models import Event, Meeting, Todo
+from .models import Event, ExtractionFeedback, Meeting, Todo
 from .tinygpt import complete
 
 # 期限が近いと見なす日数（一覧とカレンダーの色分けに使う）
@@ -33,9 +33,9 @@ class FormPageMixin(SuccessMessageMixin):
     """作成・編集画面の共通部分：「戻る」の行き先と、保存後のトースト通知。"""
 
     def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["back_url"] = self.success_url
-        return ctx
+        context = super(FormPageMixin, self).get_context_data(**kwargs)
+        context["back_url"] = self.success_url
+        return context
 
     def get_success_message(self, cleaned_data):
         return f"「{self.object}」を保存しました。"
@@ -53,8 +53,9 @@ def _wants_json(request):
 
 # ---- カレンダー ----
 
-def calendar_view(request):
-    return render(request, "planner/calendar.html")
+class CalendarView(TemplateView):
+    """カレンダー画面を表示する（予定・ToDo は JS が calendar_feed から読み込む）"""
+    template_name = "planner/calendar.html"
 
 
 def _parse_range_bound(value):
@@ -116,29 +117,37 @@ class TodoListView(ListView):
     template_name = "planner/todo_list.html"
 
     def get_queryset(self):
-        qs = super().get_queryset().select_related("meeting")
-        status = self.request.GET.get("status")
-        if status in Todo.Status.values:
-            qs = qs.filter(status=status)
-        elif status != "all":
-            qs = qs.exclude(status=Todo.Status.DONE)
-        return qs
+        """
+        状態で絞り込む。request.GET.get('status', None) で status パラメータを取得し、
+        all ならすべて、未着手・進行中・完了ならその状態だけ、指定がなければ未完了だけを返す。
+        """
+        status = self.request.GET.get("status", None)
+        queryset = Todo.objects.select_related("meeting")
+
+        if status == "all":
+            return queryset
+        elif status in Todo.Status.values:
+            queryset = queryset.filter(status=status)
+            return queryset
+        else:
+            queryset = queryset.exclude(status=Todo.Status.DONE)
+            return queryset
 
     def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
+        context = super(TodoListView, self).get_context_data(**kwargs)
         today = timezone.localdate()
-        for t in ctx["object_list"]:
+        for t in context["object_list"]:
             t.is_overdue = bool(t.due_date and t.due_date < today and t.status != Todo.Status.DONE)
             t.is_soon = bool(t.due_date and not t.is_overdue and (t.due_date - today).days <= DUE_SOON_DAYS
                              and t.status != Todo.Status.DONE)
             t.due_label = _due_label(t, today)
         counts = dict(Todo.objects.values_list("status").annotate(n=Count("pk")))
-        ctx["status_tabs"] = [(v, label, counts.get(v, 0)) for v, label in Todo.Status.choices]
-        ctx["counts"] = {"open": sum(n for s, n in counts.items() if s != Todo.Status.DONE),
+        context["status_tabs"] = [(v, label, counts.get(v, 0)) for v, label in Todo.Status.choices]
+        context["counts"] = {"open": sum(n for s, n in counts.items() if s != Todo.Status.DONE),
                          "all": sum(counts.values())}
-        ctx["status_filter"] = self.request.GET.get("status", "")
-        ctx["statuses"] = Todo.Status.choices
-        return ctx
+        context["status_filter"] = self.request.GET.get("status", "")
+        context["statuses"] = Todo.Status.choices
+        return context
 
 
 def _due_label(todo, today):
@@ -194,9 +203,9 @@ class TodoUpdateView(FormPageMixin, UpdateView):
     extra_context = {"heading": "ToDo を編集"}
 
     def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["delete_url"] = reverse("planner:todo_delete", args=[self.object.pk])
-        return ctx
+        context = super(TodoUpdateView, self).get_context_data(**kwargs)
+        context["delete_url"] = reverse("planner:todo_delete", args=[self.object.pk])
+        return context
 
 
 class TodoDeleteView(DeleteMessageMixin, DeleteView):
@@ -227,9 +236,9 @@ class EventUpdateView(FormPageMixin, UpdateView):
     extra_context = {"heading": "予定を編集"}
 
     def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["delete_url"] = reverse("planner:event_delete", args=[self.object.pk])
-        return ctx
+        context = super(EventUpdateView, self).get_context_data(**kwargs)
+        context["delete_url"] = reverse("planner:event_delete", args=[self.object.pk])
+        return context
 
 
 class EventDeleteView(DeleteMessageMixin, DeleteView):
@@ -253,9 +262,9 @@ class MeetingDetailView(DetailView):
     template_name = "planner/meeting_detail.html"
 
     def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["engines"] = ai.engine_options()
-        return ctx
+        context = super(MeetingDetailView, self).get_context_data(**kwargs)
+        context["engines"] = ai.engine_options()
+        return context
 
 
 class MeetingDeleteView(DeleteMessageMixin, DeleteView):
@@ -300,6 +309,8 @@ def _run_extraction(request, meeting, engine, auto_title=False):
         meeting.title = result.title[:Meeting._meta.get_field("title").max_length]
     meeting.save(update_fields=["summary", "title"])
     request.session[_session_key(meeting)] = {
+        # 確認画面で登録したときに、どの AI の結果を人が直したのかを記録するため
+        "engine": engine,
         "tasks": [
             {"keep": True, "title": c.title, "assignee": c.assignee, "due_text": c.due_text,
              "due_date": _iso(c.due_date)}
@@ -343,6 +354,24 @@ def meeting_extract(request, pk):
     return redirect("planner:meeting_confirm", pk=meeting.pk)
 
 
+def _save_feedback(request, meeting, formset, event_formset):
+    """AI の答えと、人が直して登録した結果を残す（自作 LLM の学習データにする）。AI を使っていなければ残さない。"""
+    stored = request.session.get(_session_key(meeting)) or {}
+    if not isinstance(stored, dict) or not stored.get("engine"):
+        return
+    ExtractionFeedback.objects.create(
+        meeting=meeting,
+        engine=stored["engine"],
+        transcript=meeting.body,
+        ai_tasks=stored.get("tasks", []),
+        ai_events=stored.get("events", []),
+        final_tasks=[{"title": d["title"], "assignee": d.get("assignee", ""), "due_text": d.get("due_text", "")}
+                     for d in formset.cleaned_data if d.get("keep") and d.get("title")],
+        final_events=[{"title": d["title"], "when_text": d.get("when_text", "")}
+                      for d in event_formset.cleaned_data if d.get("keep")],
+    )
+
+
 def meeting_confirm(request, pk):
     meeting = get_object_or_404(Meeting, pk=pk)
     if request.method == "POST":
@@ -357,6 +386,7 @@ def meeting_confirm(request, pk):
                                                all_day=d.get("all_day", False),
                                                memo=f"議事録「{meeting.title}」から登録")
                           for d in event_formset.cleaned_data if d.get("keep")]
+                _save_feedback(request, meeting, formset, event_formset)
             request.session.pop(_session_key(meeting), None)
             messages.success(request, f"ToDo {len(todos)} 件・予定 {len(events)} 件を登録しました。")
             return redirect("planner:meeting_detail", pk=meeting.pk)

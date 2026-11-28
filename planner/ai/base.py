@@ -39,43 +39,6 @@ events のルール:
 - start は開始日時。時刻が出ていなければ日付だけ（YYYY-MM-DD）にして all_day を true にする。
 - end は「15時〜16時」の終わりの時刻や、「1時間くらい」から求めた終了日時。分からなければ空文字。"""
 
-# Ollama の構造化出力に渡すスキーマ（Gemini では JSON 指定のみで使う）
-RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "title": {"type": "string"},
-        "summary": {"type": "string"},
-        "tasks": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "assignee": {"type": "string"},
-                    "due_text": {"type": "string"},
-                    "due_date": {"type": "string"},
-                },
-                "required": ["title", "assignee", "due_text", "due_date"],
-            },
-        },
-        "events": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "when_text": {"type": "string"},
-                    "start": {"type": "string"},
-                    "end": {"type": "string"},
-                    "all_day": {"type": "boolean"},
-                },
-                "required": ["title", "when_text", "start", "end", "all_day"],
-            },
-        },
-    },
-    "required": ["title", "summary", "tasks", "events"],
-}
-
 WEEKDAY_NAMES = "月火水木金土日"
 DAYS_IN_WEEK = 7
 # 日付表に載せる週の数。「来月末」まで引けるよう2か月ほど先まで出す

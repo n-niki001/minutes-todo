@@ -1,4 +1,7 @@
+import json
+import random
 from datetime import date, datetime
+from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -9,8 +12,12 @@ from django.utils import timezone
 from .ai import AIError, Candidate, ExtractResult
 from .ai.base import calendar_table, parse_response
 from .ai.http import post_json
-from .ai.openai_compat import OpenAICompatExtractor
-from .models import Event, Meeting, Todo
+from .ai.selfmade import SelfMadeExtractor
+from .minutesgpt.data import examples_from_labeled, format_answer, make_examples, window
+from .minutesgpt.distill import parse_dialogue
+from .minutesgpt.extract import parse_answer
+from .minutesgpt.sources import feedback_dialogues
+from .models import Event, ExtractionFeedback, Meeting, Todo
 
 TUESDAY = date(2026, 11, 10)
 
@@ -68,35 +75,81 @@ class ParseResponseTests(TestCase):
             parse_response("JSON ではない", "test")
 
 
-class OpenAICompatExtractorTests(TestCase):
-    def setUp(self):
-        self.ex = OpenAICompatExtractor("Groq", "https://example.test/v1/chat/completions", "secret-key",
-                                        "some/model", 30)
+class MinutesGptDataTests(TestCase):
+    def test_answer_format_and_topic_prefix(self):
+        self.assertEqual(format_answer(None, "雑談"), "なし")
+        self.assertEqual(format_answer(("T", "佐藤", "コピー案を出す", "明日まで"), "次、会議Aの件。\n佐藤さん…"),
+                         "T|佐藤|会議A：コピー案を出す|明日まで")
+        self.assertEqual(format_answer(("E", "定例", "今週の金曜の15時", ""), "定例、…"), "E|定例|今週の金曜の15時|")
 
-    @mock.patch("planner.ai.openai_compat.post_json")
-    def test_sends_schema_and_reads_content(self, post_json):
-        post_json.return_value = {"choices": [{"message": {"content": (
-            '{"title": "定例", "summary": "要約", "tasks": [{"title": "資料を作る", "assignee": "佐藤",'
-            ' "due_text": "金曜まで", "due_date": "2026-11-13"}], "events": []}')}}]}
-        result = self.ex.extract(TUESDAY, "本文")
+    def test_examples_have_answers_for_every_kind(self):
+        random.seed(0)
+        answers = [a for _, a in make_examples(200)]
+        self.assertTrue(any(a.startswith("T|") for a in answers))
+        self.assertTrue(any(a.startswith("E|") for a in answers))
+        self.assertIn("なし", answers)
 
-        url, body, timeout = post_json.call_args.args
-        self.assertEqual(url, "https://example.test/v1/chat/completions")
-        self.assertEqual(body["model"], "some/model")
-        self.assertEqual(body["response_format"]["type"], "json_schema")
-        self.assertEqual(post_json.call_args.kwargs["headers"], {"Authorization": "Bearer secret-key"})
-        self.assertEqual(result.engine_label, "Groq（some/model）")
-        self.assertEqual(result.candidates[0].due_date, date(2026, 11, 13))
+    def test_window_keeps_last_lines(self):
+        self.assertEqual(window(["1", "2", "3", "4", "5"], 4), ["2", "3", "4", "5"])
+        self.assertEqual(window(["1", "2"], 0), ["1"])
 
-    @mock.patch("planner.ai.openai_compat.post_json", return_value={"choices": [{"message": {"content": None}}]})
-    def test_empty_content_raises(self, _):
-        with self.assertRaises(AIError):
-            self.ex.extract(TUESDAY, "本文")
+    def test_parse_answer(self):
+        self.assertEqual(parse_answer("T|佐藤|資料を作る|明日まで"),
+                         {"kind": "T", "assignee": "佐藤", "title": "資料を作る", "due_text": "明日まで"})
+        self.assertEqual(parse_answer("E|定例|金曜の15時|1時間")["when_text"], "金曜の15時")
+        for broken in ["なし", "T|佐藤|", "E||金曜|", "X|a|b|c"]:
+            with self.subTest(broken=broken):
+                self.assertIsNone(parse_answer(broken))
 
-    @mock.patch("planner.ai.openai_compat.post_json", return_value={"error": "x"})
-    def test_unexpected_shape_raises(self, _):
-        with self.assertRaises(AIError):
-            self.ex.extract(TUESDAY, "本文")
+    @mock.patch("planner.minutesgpt.extract.extract_items", return_value=[
+        {"kind": "T", "assignee": "佐藤", "title": "資料を作る", "due_text": "明日まで"},
+        {"kind": "E", "title": "定例", "when_text": "金曜の15時", "duration_text": "1時間"},
+    ])
+    def test_selfmade_extractor_leaves_dates_blank(self, _):
+        result = SelfMadeExtractor().extract(TUESDAY, "本文")
+        self.assertEqual([(c.title, c.assignee, c.due_text, c.due_date) for c in result.candidates],
+                         [("資料を作る", "佐藤", "明日まで", None)])
+        self.assertEqual([(e.title, e.when_text, e.start) for e in result.events], [("定例", "金曜の15時 1時間", None)])
+
+    def test_not_ready_without_weights(self):
+        with override_settings(MINUTESGPT_WEIGHTS=Path("does-not-exist") / "minutesgpt.pt"):
+            self.assertFalse(SelfMadeExtractor().available())
+
+
+class MinutesGptSourcesTests(TestCase):
+    def test_parse_distilled_dialogue(self):
+        lines = [{"text": f"雑談{i}", "answer": "なし"} for i in range(10)]
+        lines += [{"text": "佐藤さん明日までにお願い", "answer": "T|佐藤|採用の件：資料を作る|明日まで"},
+                  {"text": "壊れた答え", "answer": "T|佐藤"}]
+        parsed = parse_dialogue(json.dumps({"lines": lines}, ensure_ascii=False))
+        self.assertEqual(parsed[1][-2:], ["T|佐藤|採用：資料を作る|明日まで", "なし"])
+        self.assertIsNone(parse_dialogue('{"lines": [{"text": "短すぎる", "answer": "なし"}]}'))
+        self.assertIsNone(parse_dialogue("JSON ではない"))
+
+    def test_feedback_items_are_placed_on_lines(self):
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x")
+        ExtractionFeedback.objects.create(
+            meeting=meeting, engine="selfmade",
+            transcript="寒いですね。\n佐藤さん、チラシお願いできます？\n明日までに出します。\n打ち合わせは金曜の15時からで。",
+            final_tasks=[{"title": "チラシを出す", "assignee": "佐藤", "due_text": "明日までに"}],
+            final_events=[{"title": "打ち合わせ", "when_text": "金曜の15時から"}],
+        )
+        [(lines, answers)] = feedback_dialogues()
+        self.assertEqual(answers, ["なし", "なし", "T|佐藤|チラシを出す|明日までに", "E|打ち合わせ|金曜の15時から|"])
+
+    def test_feedback_without_phrase_uses_title_overlap(self):
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x")
+        ExtractionFeedback.objects.create(
+            meeting=meeting, engine="gemini", transcript="寒いですね。\nアンケートの集計、全員でやりましょう。",
+            final_tasks=[{"title": "アンケートを集計する", "assignee": "全員", "due_text": ""}],
+        )
+        [(_, answers)] = feedback_dialogues()
+        self.assertEqual(answers, ["なし", "T|全員|アンケートを集計する|"])
+
+    def test_examples_from_labeled_keep_all_items(self):
+        random.seed(0)
+        examples = examples_from_labeled(["a", "b", "c"], ["なし", "T|佐藤|x|", "なし"], none_keep_rate=0)
+        self.assertEqual(examples, [("a\nb", "T|佐藤|x|")])
 
 
 class PostJsonRetryTests(TestCase):
@@ -133,6 +186,7 @@ class PostJsonRetryTests(TestCase):
         self.assertEqual(urlopen.call_count, 1)
 
 
+@override_settings(GEMINI_API_KEY="dummy", MINUTESGPT_WEIGHTS=Path("does-not-exist") / "minutesgpt.pt")
 class ViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("me", password="pass-for-test")
@@ -171,7 +225,7 @@ class ViewTests(TestCase):
             Candidate("チラシを作成する", "佐藤", "来週金曜", date(2026, 11, 20)),
         ], "テスト AI")
         res = self.client.post(reverse("planner:meeting_create"), {
-            "title": "定例", "held_on": "2026-11-10", "body": "・チラシは佐藤さんが来週金曜まで", "engine": "ollama",
+            "title": "定例", "held_on": "2026-11-10", "body": "・チラシは佐藤さんが来週金曜まで", "engine": "gemini",
         })
         meeting = Meeting.objects.get()
         self.assertRedirects(res, reverse("planner:meeting_confirm", args=[meeting.pk]))
@@ -197,6 +251,22 @@ class ViewTests(TestCase):
         event = Event.objects.get()
         self.assertEqual(event.title, "次回定例")
         self.assertEqual(timezone.localtime(event.start).hour, 10)
+        # AI の答えと、人が直して登録した結果の組が残る（チェックを外した予定は入らない）
+        fb = ExtractionFeedback.objects.get()
+        self.assertEqual(fb.engine, "gemini")
+        self.assertEqual([t["title"] for t in fb.ai_tasks], ["チラシを作成する"])
+        self.assertEqual([t["title"] for t in fb.final_tasks], ["チラシを作成する", "会議室を予約する"])
+        self.assertEqual(fb.final_events, [{"title": "次回定例", "when_text": "来週火曜10時から"}])
+
+    def test_manual_confirm_without_ai_saves_no_feedback(self):
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文")
+        self.client.post(reverse("planner:meeting_confirm", args=[meeting.pk]), {
+            "form-TOTAL_FORMS": "1", "form-INITIAL_FORMS": "0",
+            "form-0-keep": "on", "form-0-title": "資料を作る",
+            "event-TOTAL_FORMS": "0", "event-INITIAL_FORMS": "0",
+        })
+        self.assertEqual(Todo.objects.count(), 1)
+        self.assertFalse(ExtractionFeedback.objects.exists())
 
     def test_confirm_requires_start_for_kept_event(self):
         meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文")
@@ -212,12 +282,12 @@ class ViewTests(TestCase):
     @mock.patch("planner.views.ai.extract", side_effect=AIError("接続できません"))
     def test_extract_failure_falls_back_to_manual(self, _):
         res = self.client.post(reverse("planner:meeting_create"), {
-            "title": "定例", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+            "title": "定例", "held_on": "2026-11-10", "body": "本文", "engine": "gemini",
         }, follow=True)
         self.assertContains(res, "手入力で登録できます")
         # タイトル空欄で AI も失敗したときは、仮のタイトルが残る
         self.client.post(reverse("planner:meeting_create"), {
-            "title": "", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+            "title": "", "held_on": "2026-11-10", "body": "本文", "engine": "gemini",
         })
         self.assertTrue(Meeting.objects.filter(title="2026/11/10 の会議").exists())
 
@@ -225,36 +295,35 @@ class ViewTests(TestCase):
     def test_blank_title_uses_ai_title(self, extract):
         extract.return_value = ExtractResult("要約", [], "テスト AI", [], "展示会準備の打ち合わせ")
         self.client.post(reverse("planner:meeting_create"), {
-            "title": "", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+            "title": "", "held_on": "2026-11-10", "body": "本文", "engine": "gemini",
         })
         self.client.post(reverse("planner:meeting_create"), {
-            "title": "自分で付けた名前", "held_on": "2026-11-10", "body": "本文", "engine": "ollama",
+            "title": "自分で付けた名前", "held_on": "2026-11-10", "body": "本文", "engine": "gemini",
         })
         self.assertEqual(sorted(Meeting.objects.values_list("title", flat=True)),
                          ["展示会準備の打ち合わせ", "自分で付けた名前"])
 
-    def test_engines_without_key_are_shown_disabled(self):
-        no_keys = {"GEMINI_API_KEY": "", "GROQ_API_KEY": "", "OPENROUTER_API_KEY": ""}
-        with override_settings(**no_keys):
+    def test_unavailable_engines_are_shown_disabled(self):
+        with override_settings(GEMINI_API_KEY=""):
             res = self.client.get(reverse("planner:meeting_create"))
-            # 選択肢としては見せるが、選べないようにして設定名を案内する
-            self.assertEqual([v for v, _ in res.context["form"].fields["engine"].choices], ["ollama"])
-            for name in ["Gemini", "Groq", "OpenRouter"]:
-                self.assertContains(res, f"{name}（")
-            self.assertContains(res, "API キー未設定", count=3)
-            self.assertContains(res, "GROQ_API_KEY")
-            # キーのない AI を送っても受け付けない
+            # 選択肢としては見せるが、選べないようにして使い方を案内する
+            self.assertEqual(res.context["form"].fields["engine"].choices, [])
+            self.assertContains(res, "自作 LLM（minutesgpt）")
+            self.assertContains(res, "Gemini（")
+            self.assertContains(res, "準備ができていません", count=2)
+            self.assertContains(res, "train_minutesgpt")
+            self.assertContains(res, "GEMINI_API_KEY")
+            # 使えない AI を送っても受け付けない
             res = self.client.post(reverse("planner:meeting_create"), {
-                "title": "定例", "held_on": "2026-11-10", "body": "本文", "engine": "groq"})
+                "title": "定例", "held_on": "2026-11-10", "body": "本文", "engine": "selfmade"})
             self.assertEqual(res.status_code, 200)
             self.assertFalse(Meeting.objects.exists())
 
-    def test_engines_with_key_are_selectable(self):
-        with override_settings(GEMINI_API_KEY="dummy", GROQ_API_KEY="dummy", OPENROUTER_API_KEY="dummy"):
-            res = self.client.get(reverse("planner:meeting_create"))
-            self.assertEqual([v for v, _ in res.context["form"].fields["engine"].choices],
-                             ["ollama", "gemini", "groq", "openrouter"])
-            self.assertNotContains(res, "API キー未設定")
+    @mock.patch("planner.minutesgpt.extract.is_ready", return_value=True)
+    def test_ready_engines_are_selectable(self, _):
+        res = self.client.get(reverse("planner:meeting_create"))
+        self.assertEqual([v for v, _ in res.context["form"].fields["engine"].choices], ["selfmade", "gemini"])
+        self.assertNotContains(res, "準備ができていません")
 
     def test_set_status_returns_json_for_fetch(self):
         t = Todo.objects.create(title="資料を作る")
@@ -267,6 +336,23 @@ class ViewTests(TestCase):
         res = self.client.post(reverse("planner:todo_set_status", args=[t.pk]), {"status": "bogus"},
                                HTTP_ACCEPT="application/json")
         self.assertEqual(res.status_code, 400)
+
+    def test_todo_list_filters_by_status(self):
+        Todo.objects.create(title="未着手のもの")
+        Todo.objects.create(title="進行中のもの", status=Todo.Status.DOING)
+        Todo.objects.create(title="完了したもの", status=Todo.Status.DONE)
+        cases = {
+            None: ["未着手のもの", "進行中のもの"],  # 指定なしは未完了だけ
+            "done": ["完了したもの"],
+            "doing": ["進行中のもの"],
+            "all": ["未着手のもの", "進行中のもの", "完了したもの"],
+            "bogus": ["未着手のもの", "進行中のもの"],
+        }
+        for status, expected in cases.items():
+            with self.subTest(status=status):
+                params = {"status": status} if status else {}
+                res = self.client.get(reverse("planner:todo_list"), params)
+                self.assertEqual(sorted(t.title for t in res.context["object_list"]), sorted(expected))
 
     def test_todo_list_counts_by_status(self):
         Todo.objects.create(title="a")

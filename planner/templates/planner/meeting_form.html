@@ -13,13 +13,14 @@
     <label>{{ form.engine.label }}</label>
     <div class="engine-choices">
       {% for r in form.engine %}<label for="{{ r.id_for_label }}">{{ r.tag }}{{ r.choice_label }}</label>{% endfor %}
-      {# 使えない AI も並べ、何を設定すれば使えるかを示す（選べないようにする） #}
+      {# 使えない AI も並べ、どうすれば使えるかを示す（選べないようにする） #}
       {% for e in unavailable_engines %}
-        <label class="disabled" title=".env に {{ e.setting }} を設定すると使えます">
-          <input type="radio" disabled>{{ e.label }}<small>API キー未設定</small></label>
+        <label class="disabled" title="{{ e.how_to_enable }}">
+          <input type="radio" disabled>{{ e.label }}<small>準備ができていません</small></label>
       {% endfor %}
     </div>
-    {% if unavailable_engines %}<p class="help">グレーの AI は、.env に API キー（{% for e in unavailable_engines %}{{ e.setting }}{% if not forloop.last %}、{% endif %}{% endfor %}）を設定してサーバーを再起動すると選べます。</p>{% endif %}
+    {% for e in unavailable_engines %}<p class="help">{{ e.label }}：{{ e.how_to_enable }}。</p>{% endfor %}
+    <p class="help">自作 LLM は練習用の小さなモデルです。日付は計算できないので、確認画面で入力してください。</p>
     {{ form.engine.errors }}
   </div>
 

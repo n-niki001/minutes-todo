@@ -131,29 +131,22 @@ LOGIN_REDIRECT_URL = "planner:calendar"
 LOGOUT_REDIRECT_URL = "login"
 
 
-# AI（議事録からの ToDo 抽出）
-# https://github.com/ollama/ollama/blob/main/docs/api.md
+# AI（議事録からの ToDo・予定の抽出）
+# https://ai.google.dev/gemini-api/docs
 
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b-q4_K_M")
 # 未設定なら画面で Gemini を選べないようにする
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 # 無料枠で使え、日付の読み取りが正確だったモデル（3.5-flash-lite は混雑で使えないことが多かった）
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
-
-# OpenAI 互換 API。キーが空なら画面の選択肢に出さない
-GROQ_URL = os.environ.get("GROQ_URL", "https://api.groq.com/openai/v1/chat/completions")
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
-
-OPENROUTER_URL = os.environ.get("OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions")
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
-OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-oss-120b")
-# 初回はモデルの読み込みで1分ほどかかるため長めにする
+# 混雑時は応答に時間がかかることがあるため長めにする
 AI_TIMEOUT_SEC = int(os.environ.get("AI_TIMEOUT_SEC", "180"))
 
 # 自作 LLM（タスク名の入力補完）の学習済み重み
 TINYGPT_WEIGHTS = BASE_DIR / "models" / "tinygpt.pt"
+# 自作 LLM（議事録からの ToDo・予定の抽出）の学習済み重み
+MINUTESGPT_WEIGHTS = BASE_DIR / "models" / "minutesgpt.pt"
+# 自作 LLM の追加の学習データ（Gemini に作らせた会話）。Git には入れない
+DISTILL_DATA = BASE_DIR / "data" / "distill" / "gemini.jsonl"
 
 
 # Email

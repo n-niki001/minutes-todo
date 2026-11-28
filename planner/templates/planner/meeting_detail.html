@@ -46,7 +46,7 @@
             data-loading="AI が議事録を読んでいます" data-loading-note="初回はモデルの読み込みで1分ほどかかります">
         {% csrf_token %}
         <select name="engine" aria-label="使う AI">
-          {% for e in engines %}<option value="{{ e.key }}" {% if not e.available %}disabled{% endif %}>{{ e.label }}{% if not e.available %}（API キー未設定）{% endif %}</option>{% endfor %}
+          {% for e in engines %}<option value="{{ e.key }}" {% if not e.available %}disabled{% endif %}>{{ e.label }}{% if not e.available %}（準備ができていません）{% endif %}</option>{% endfor %}
         </select>
         <button type="submit" class="btn"><svg class="ico"><use href="#i-ai"/></svg>抽出する</button>
       </form>
