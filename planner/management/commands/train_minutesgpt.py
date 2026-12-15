@@ -25,8 +25,11 @@ class Command(BaseCommand):
         # テンプレートの会話に比べて数が少ないので、何回分かくり返して混ぜ、学習で埋もれないようにする
         parser.add_argument("--distill-repeat", type=int, default=5, help="Gemini に作らせた会話をくり返す回数")
         parser.add_argument("--feedback-repeat", type=int, default=30, help="人が直した結果をくり返す回数")
+        # 教え方を変えたときの効果を比べられるよう、使う Gemini の会話の本数をそろえられるようにする
+        parser.add_argument("--distill-limit", type=int, default=None, help="使う Gemini の会話を先頭から何本までにするか")
 
-    def handle(self, *args, dialogues, steps, batch, lr, seed, distill_repeat, feedback_repeat, **options):
+    def handle(self, *args, dialogues, steps, batch, lr, seed, distill_repeat, feedback_repeat, distill_limit,
+               **options):
         import torch
 
         from planner.tinygpt.model import GPTConfig, TinyGPT
@@ -37,7 +40,7 @@ class Command(BaseCommand):
 
         examples = make_examples(dialogues)
         n_template = len(examples)
-        distilled = distilled_dialogues()
+        distilled = distilled_dialogues()[:distill_limit]
         feedback = feedback_dialogues()
         # くり返すたびに「なし」の行の選び方が変わるよう、毎回作り直す
         for _ in range(distill_repeat):
