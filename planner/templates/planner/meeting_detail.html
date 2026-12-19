@@ -1,7 +1,7 @@
 {% extends "planner/base.html" %}
 {% block title %}{{ meeting.title }} | 議事録 ToDo アシスタント{% endblock %}
 {% block heading %}{{ meeting.title }}{% endblock %}
-{% block subheading %}{{ meeting.held_on|date:"Y年n月j日(D)" }} 開催{% endblock %}
+{% block subheading %}{{ meeting.held_on|date:"Y年n月j日(D)" }} 開催{% if meeting.team %} ・ チーム「{{ meeting.team }}」と共有{% endif %}{% endblock %}
 {% block page_actions %}
   <a class="btn ghost" href="{% url 'planner:meeting_list' %}"><svg class="ico"><use href="#i-back"/></svg>一覧へ</a>
 {% endblock %}
@@ -52,7 +52,9 @@
       </form>
     </section>
 
+    {% if is_owner %}
     <a class="btn danger-outline" href="{% url 'planner:meeting_delete' meeting.pk %}"><svg class="ico"><use href="#i-trash"/></svg>この議事録を削除</a>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

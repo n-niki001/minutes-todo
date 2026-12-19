@@ -1,4 +1,5 @@
 {% extends "planner/base.html" %}
+{% block title %}議事録 | 議事録 ToDo アシスタント{% endblock %}
 {% block heading %}議事録{% endblock %}
 {% block subheading %}登録した議事録と、そこから作った ToDo の件数です{% endblock %}
 {% block content %}
@@ -16,7 +17,7 @@
   {% for m in object_list %}
     <tr data-row>
       <td class="col-narrow">{{ m.held_on|date:"Y/n/j(D)" }}</td>
-      <td class="title-cell"><a href="{% url 'planner:meeting_detail' m.pk %}">{{ m.title }}</a></td>
+      <td class="title-cell"><a href="{% url 'planner:meeting_detail' m.pk %}">{{ m.title }}</a>{% include "planner/_share.html" with item=m %}</td>
       <td class="muted">{{ m.summary|truncatechars:60|default:"―" }}</td>
       <td class="col-narrow">{{ m.todo_count }} 件</td>
     </tr>

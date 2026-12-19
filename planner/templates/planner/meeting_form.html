@@ -1,4 +1,5 @@
 {% extends "planner/base.html" %}
+{% block title %}議事録から AI 抽出 | 議事録 ToDo アシスタント{% endblock %}
 {% block heading %}議事録から AI 抽出{% endblock %}
 {% block subheading %}議事録や Google Meet などの文字起こしを貼り付けると、AI が ToDo と予定の候補を作ります{% endblock %}
 {% block content %}
@@ -7,6 +8,13 @@
   {% if form.non_field_errors %}<div class="callout">{{ form.non_field_errors }}</div>{% endif %}
   <div class="grid-2">
     {% include "planner/_fields.html" with fields=title_fields %}
+  </div>
+
+  <div class="field{% if form.team.errors %} has-error{% endif %}">
+    <label for="{{ form.team.id_for_label }}">{{ form.team.label }}</label>
+    {{ form.team }}
+    <p class="help">{{ form.team.help_text }}</p>
+    {{ form.team.errors }}
   </div>
 
   <div class="field{% if form.engine.errors %} has-error{% endif %}">

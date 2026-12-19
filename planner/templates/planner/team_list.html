@@ -1,0 +1,42 @@
+{% extends "planner/base.html" %}
+{% block title %}チーム | 議事録 ToDo アシスタント{% endblock %}
+{% block heading %}チーム{% endblock %}
+{% block subheading %}チームを作って招待コードを伝えると、ToDo・予定・議事録をメンバーと共有できます{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <div>
+    {% for team in teams %}
+    <section class="card">
+      <div class="card-head">
+        <h2>{{ team.name }}</h2>
+        <form method="post" action="{% url 'planner:team_leave' team.pk %}"
+              data-confirm="チーム「{{ team.name }}」を抜けますか？共有されたものは見られなくなります。">
+          {% csrf_token %}<button type="submit" class="btn sm danger-outline">チームを抜ける</button>
+        </form>
+      </div>
+      <p class="invite">招待コード <code>{{ team.invite_code }}</code>
+        <button type="button" class="btn sm ghost" data-copy="{{ team.invite_code }}">コピー</button></p>
+      <p class="note">メンバー（{{ team.members.all|length }} 人）：{% for m in team.members.all %}{{ m.get_username }}{% if not forloop.last %}、{% endif %}{% endfor %}</p>
+    </section>
+    {% empty %}
+    <section class="card empty">
+      <svg class="ico"><use href="#i-team"/></svg>まだチームに入っていません。<br>右側からチームを作るか、招待コードで参加できます。
+    </section>
+    {% endfor %}
+  </div>
+  <div>
+    <form method="post" action="{% url 'planner:team_create' %}" class="card">
+      {% csrf_token %}
+      <h2>チームを作る</h2>
+      {% include "planner/_fields.html" with form=team_form %}
+      <button type="submit" class="btn primary"><svg class="ico"><use href="#i-plus"/></svg>作成</button>
+    </form>
+    <form method="post" action="{% url 'planner:team_join' %}" class="card">
+      {% csrf_token %}
+      <h2>招待コードで参加する</h2>
+      {% include "planner/_fields.html" with form=join_form %}
+      <button type="submit" class="btn">参加</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

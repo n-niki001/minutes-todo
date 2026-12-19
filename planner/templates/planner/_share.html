@@ -1,0 +1,2 @@
+{# チームに共有しているものに、チーム名の小さな印を付ける #}
+{% if item.team %}<span class="share" title="チーム「{{ item.team }}」と共有"><svg class="ico"><use href="#i-team"/></svg>{{ item.team }}</span>{% endif %}

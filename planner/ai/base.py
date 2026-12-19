@@ -74,6 +74,8 @@ class ExtractResult:
     engine_label: str = ""
     events: list = field(default_factory=list)
     title: str = ""
+    # 要約とは別に、抽出のあと画面で知らせたいこと（自作 LLM の「日付は手で入れてください」など）
+    notice: str = ""
 
 
 def calendar_table(meeting_date):

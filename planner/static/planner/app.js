@@ -21,8 +21,7 @@
     close.innerHTML = '<svg class="ico"><use href="#i-x"/></svg>';
     el.replaceChildren(body);
     if (action) {
-      const b = Object.assign(document.createElement("button"), { type: "button", className: "btn sm", textContent: action.label });
-      b.style.cssText = "background:transparent;color:#93c5fd;border-color:#475569";
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "btn sm toast-action", textContent: action.label });
       b.addEventListener("click", () => { action.run(); dismiss(); });
       el.append(b);
     }
@@ -258,4 +257,23 @@
     });
     refresh();
   }
+
+  // ---- 取り返しのつきにくい送信（チームを抜けるなど）は、送る前に確かめる ----
+  $$("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+
+  // ---- 招待コードのコピー ----
+  $$("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        window.toast(`招待コード ${btn.dataset.copy} をコピーしました。`, "success");
+      } catch {
+        window.toast("コピーできませんでした。コードを選んでコピーしてください。", "error");
+      }
+    });
+  });
 })();

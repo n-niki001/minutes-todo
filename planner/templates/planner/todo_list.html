@@ -1,4 +1,5 @@
 {% extends "planner/base.html" %}
+{% block title %}ToDo 一覧 | 議事録 ToDo アシスタント{% endblock %}
 {% block heading %}ToDo 一覧{% endblock %}
 {% block subheading %}期限が近い順に並んでいます。状態はその場で切り替えられます{% endblock %}
 {% block content %}
@@ -28,7 +29,7 @@
             {{ t.due_date|date:"n/j(D)" }}<small>{{ t.due_label }}</small></span>
         {% else %}<span class="muted">期限なし</span>{% endif %}
       </td>
-      <td class="title-cell"><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a></td>
+      <td class="title-cell"><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a>{% include "planner/_share.html" with item=t %}</td>
       <td class="col-narrow">{{ t.assignee|default:"―" }}</td>
       <td>{% if t.meeting %}<a href="{% url 'planner:meeting_detail' t.meeting.pk %}">{{ t.meeting.title }}</a>{% else %}<span class="muted">―</span>{% endif %}</td>
       <td class="col-narrow">

@@ -5,10 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ツールチップを予定の少し下に出す間隔（px）
   const TIP_GAP = 8;
   const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
-  const KIND = {
-    todo: { label: "TODO", color: "var(--st-todo)" },
-    event: { label: "予定", color: "var(--st-event)" },
-  };
+  const KIND_LABELS = { todo: "TODO", event: "予定" };
 
   const fmtTime = (d) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
@@ -22,10 +19,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function showTip(info) {
     const ev = info.event;
     const p = ev.extendedProps;
-    const kind = KIND[p.kind] || KIND.event;
     tip.replaceChildren();
-    const k = Object.assign(document.createElement("div"), { className: "tip-kind", textContent: kind.label });
-    k.style.color = p.kind === "todo" ? ev.backgroundColor : kind.color;
+    // 色は CSS の配色（--st-todo など）をそのまま使う
+    const k = Object.assign(document.createElement("div"), { className: "tip-kind", textContent: KIND_LABELS[p.kind] || KIND_LABELS.event });
+    k.style.color = `var(--st-${p.colorKey || "event"})`;
     const title = Object.assign(document.createElement("div"), { className: "tip-title", textContent: p.name || ev.title });
     const dl = document.createElement("dl");
     if (p.kind === "todo") {
@@ -33,11 +30,13 @@ document.addEventListener("DOMContentLoaded", () => {
       addRow(dl, "担当", p.assignee || "未定");
       addRow(dl, "期限", ev.start.toLocaleDateString("ja-JP", { month: "long", day: "numeric", weekday: "short" }));
       addRow(dl, "議事録", p.meeting);
+      addRow(dl, "共有", p.team);
     } else if (ev.allDay) {
       addRow(dl, "日時", "終日");
     } else {
       addRow(dl, "日時", `${fmtTime(ev.start)}${ev.end ? ` 〜 ${fmtTime(ev.end)}` : ""}`);
     }
+    if (p.kind !== "todo") addRow(dl, "共有", p.team);
     tip.append(k, title, dl);
     if (p.memo) tip.append(Object.assign(document.createElement("div"), { className: "tip-memo", textContent: p.memo }));
 
@@ -76,10 +75,9 @@ document.addEventListener("DOMContentLoaded", () => {
     allDayText: "終日",
     // 「1日」の「日」を省いて数字だけにし、すっきり見せる
     dayCellContent: (arg) => ({ html: String(arg.date.getDate()) }),
-    // 色は CSS 変数で渡し、淡い背景＋左の色帯で見せる（濃い塗りつぶしは文字が読みにくいため）
+    // 色はサーバーが付けた st-todo などのクラスで CSS が決める（淡い背景＋左の色帯）
     eventDidMount: (info) => {
       const p = info.event.extendedProps;
-      info.el.style.setProperty("--ev", info.event.backgroundColor);
       info.el.classList.add(`kind-${p.kind || "event"}`);
       if (p.done) info.el.classList.add("is-done");
     },

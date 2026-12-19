@@ -8,6 +8,7 @@ from .views import (
     MeetingDeleteView,
     MeetingDetailView,
     MeetingListView,
+    SignupView,
     TodoCreateView,
     TodoDeleteView,
     TodoListView,
@@ -17,6 +18,10 @@ from .views import (
     meeting_confirm,
     meeting_create,
     meeting_extract,
+    team_create,
+    team_join,
+    team_leave,
+    team_list,
     todo_set_status,
 )
 
@@ -40,4 +45,9 @@ urlpatterns = [
     path("meetings/<int:pk>/extract/", meeting_extract, name="meeting_extract"),
     path("meetings/<int:pk>/confirm/", meeting_confirm, name="meeting_confirm"),
     path("meetings/<int:pk>/delete/", MeetingDeleteView.as_view(), name="meeting_delete"),
+    path("teams/", team_list, name="team_list"),
+    path("teams/new/", team_create, name="team_create"),
+    path("teams/join/", team_join, name="team_join"),
+    path("teams/<int:pk>/leave/", team_leave, name="team_leave"),
+    path("signup/", SignupView.as_view(), name="signup"),
 ]

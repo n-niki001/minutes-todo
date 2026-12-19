@@ -1,14 +1,15 @@
 {% extends "planner/base.html" %}
 {% load static %}
+{% block title %}カレンダー | 議事録 ToDo アシスタント{% endblock %}
 {% block heading %}カレンダー{% endblock %}
 {% block subheading %}日付をクリックすると、その日に予定や ToDo を追加できます{% endblock %}
 {% block content %}
 <div class="cal-toolbar">
   <div class="legend" aria-label="色の凡例">
-    <span><i style="background:var(--st-event)"></i>予定</span>
-    <span><i style="background:var(--st-todo)"></i>ToDo 未着手</span>
-    <span><i style="background:var(--st-doing)"></i>ToDo 進行中</span>
-    <span><i style="background:var(--st-done)"></i>ToDo 完了</span>
+    <span><i class="st-event"></i>予定</span>
+    <span><i class="st-todo"></i>ToDo 未着手</span>
+    <span><i class="st-doing"></i>ToDo 進行中</span>
+    <span><i class="st-done"></i>ToDo 完了</span>
   </div>
 </div>
 <div id="calendar" data-feed="{% url 'planner:calendar_feed' %}"
@@ -20,7 +21,7 @@
     <form method="dialog"><button class="btn ghost icon-only" aria-label="閉じる"><svg class="ico"><use href="#i-x"/></svg></button></form>
   </div>
   <div class="dlg-body">
-    <p class="note" style="margin:0">何を追加しますか？</p>
+    <p class="note flush">何を追加しますか？</p>
     <a class="choice" id="add-event">
       <span class="mi-icon event"><svg class="ico"><use href="#i-calendar"/></svg></span>
       <span><b>予定を追加</b><small>この日の 9:00 開始で作成します</small></span></a>

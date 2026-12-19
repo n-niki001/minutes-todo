@@ -12,12 +12,12 @@ from django.utils import timezone
 from .ai import AIError, Candidate, ExtractResult
 from .ai.base import calendar_table, parse_response
 from .ai.http import post_json
-from .ai.selfmade import SelfMadeExtractor
+from .ai.selfmade import SelfMadeExtractor, guess_title
 from .minutesgpt.data import examples_from_labeled, format_answer, make_examples, window
 from .minutesgpt.distill import parse_dialogue
 from .minutesgpt.extract import parse_answer
 from .minutesgpt.sources import feedback_dialogues
-from .models import Event, ExtractionFeedback, Meeting, Todo
+from .models import Event, ExtractionFeedback, Meeting, Team, Todo
 
 TUESDAY = date(2026, 11, 10)
 
@@ -126,8 +126,11 @@ class MinutesGptSourcesTests(TestCase):
         self.assertIsNone(parse_dialogue('{"lines": [{"text": "短すぎる", "answer": "なし"}]}'))
         self.assertIsNone(parse_dialogue("JSON ではない"))
 
+    def setUp(self):
+        self.user = User.objects.create_user("me", password="pass-for-test")
+
     def test_feedback_items_are_placed_on_lines(self):
-        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x")
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x", owner=self.user)
         ExtractionFeedback.objects.create(
             meeting=meeting, engine="selfmade",
             transcript="寒いですね。\n佐藤さん、チラシお願いできます？\n明日までに出します。\n打ち合わせは金曜の15時からで。",
@@ -138,7 +141,7 @@ class MinutesGptSourcesTests(TestCase):
         self.assertEqual(answers, ["なし", "なし", "T|佐藤|チラシを出す|明日までに", "E|打ち合わせ|金曜の15時から|"])
 
     def test_feedback_without_phrase_uses_title_overlap(self):
-        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x")
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x", owner=self.user)
         ExtractionFeedback.objects.create(
             meeting=meeting, engine="gemini", transcript="寒いですね。\nアンケートの集計、全員でやりましょう。",
             final_tasks=[{"title": "アンケートを集計する", "assignee": "全員", "due_text": ""}],
@@ -199,9 +202,9 @@ class ViewTests(TestCase):
         self.assertIn(reverse("login"), res["Location"])
 
     def test_pages_render(self):
-        m = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文")
-        t = Todo.objects.create(title="資料を作る", due_date=TUESDAY, meeting=m)
-        e = Event.objects.create(title="打ち合わせ", start="2026-11-10T10:00+09:00")
+        m = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文", owner=self.user)
+        t = Todo.objects.create(title="資料を作る", due_date=TUESDAY, meeting=m, owner=self.user)
+        e = Event.objects.create(title="打ち合わせ", start="2026-11-10T10:00+09:00", owner=self.user)
         for name, args in [("calendar", []), ("todo_list", []), ("todo_create", []), ("todo_update", [t.pk]),
                            ("event_create", []), ("event_update", [e.pk]), ("meeting_list", []),
                            ("meeting_create", []), ("meeting_detail", [m.pk]), ("meeting_confirm", [m.pk])]:
@@ -209,9 +212,9 @@ class ViewTests(TestCase):
                 self.assertEqual(self.client.get(reverse(f"planner:{name}", args=args)).status_code, 200)
 
     def test_calendar_feed(self):
-        Todo.objects.create(title="資料を作る", due_date=TUESDAY)
-        Todo.objects.create(title="期限なし")
-        Event.objects.create(title="打ち合わせ", start="2026-11-10T10:00+09:00")
+        Todo.objects.create(title="資料を作る", due_date=TUESDAY, owner=self.user)
+        Todo.objects.create(title="期限なし", owner=self.user)
+        Event.objects.create(title="打ち合わせ", start="2026-11-10T10:00+09:00", owner=self.user)
         res = self.client.get(reverse("planner:calendar_feed"), {"start": "2026-11-01T00:00:00+09:00",
                                                                   "end": "2026-12-01T00:00:00+09:00"})
         titles = [i["title"] for i in res.json()]
@@ -259,7 +262,7 @@ class ViewTests(TestCase):
         self.assertEqual(fb.final_events, [{"title": "次回定例", "when_text": "来週火曜10時から"}])
 
     def test_manual_confirm_without_ai_saves_no_feedback(self):
-        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文")
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文", owner=self.user)
         self.client.post(reverse("planner:meeting_confirm", args=[meeting.pk]), {
             "form-TOTAL_FORMS": "1", "form-INITIAL_FORMS": "0",
             "form-0-keep": "on", "form-0-title": "資料を作る",
@@ -269,7 +272,7 @@ class ViewTests(TestCase):
         self.assertFalse(ExtractionFeedback.objects.exists())
 
     def test_confirm_requires_start_for_kept_event(self):
-        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文")
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="本文", owner=self.user)
         res = self.client.post(reverse("planner:meeting_confirm", args=[meeting.pk]), {
             "form-TOTAL_FORMS": "0", "form-INITIAL_FORMS": "0",
             "event-TOTAL_FORMS": "1", "event-INITIAL_FORMS": "1",
@@ -326,7 +329,7 @@ class ViewTests(TestCase):
         self.assertNotContains(res, "準備ができていません")
 
     def test_set_status_returns_json_for_fetch(self):
-        t = Todo.objects.create(title="資料を作る")
+        t = Todo.objects.create(title="資料を作る", owner=self.user)
         res = self.client.post(reverse("planner:todo_set_status", args=[t.pk]), {"status": "done"},
                                HTTP_ACCEPT="application/json")
         self.assertEqual(res.json(), {"status": "done", "label": "完了"})
@@ -338,9 +341,9 @@ class ViewTests(TestCase):
         self.assertEqual(res.status_code, 400)
 
     def test_todo_list_filters_by_status(self):
-        Todo.objects.create(title="未着手のもの")
-        Todo.objects.create(title="進行中のもの", status=Todo.Status.DOING)
-        Todo.objects.create(title="完了したもの", status=Todo.Status.DONE)
+        Todo.objects.create(title="未着手のもの", owner=self.user)
+        Todo.objects.create(title="進行中のもの", status=Todo.Status.DOING, owner=self.user)
+        Todo.objects.create(title="完了したもの", status=Todo.Status.DONE, owner=self.user)
         cases = {
             None: ["未着手のもの", "進行中のもの"],  # 指定なしは未完了だけ
             "done": ["完了したもの"],
@@ -355,8 +358,8 @@ class ViewTests(TestCase):
                 self.assertEqual(sorted(t.title for t in res.context["object_list"]), sorted(expected))
 
     def test_todo_list_counts_by_status(self):
-        Todo.objects.create(title="a")
-        Todo.objects.create(title="b", status=Todo.Status.DONE)
+        Todo.objects.create(title="a", owner=self.user)
+        Todo.objects.create(title="b", status=Todo.Status.DONE, owner=self.user)
         res = self.client.get(reverse("planner:todo_list"))
         self.assertEqual(res.context["counts"], {"open": 1, "all": 2})
         self.assertIn(("done", "完了", 1), res.context["status_tabs"])
@@ -370,3 +373,108 @@ class ViewTests(TestCase):
     def _missing_path():
         from pathlib import Path
         return Path("does-not-exist") / "tinygpt.pt"
+
+
+class SelfMadeTitleTests(TestCase):
+    def test_title_from_topics(self):
+        items = [{"title": "会議A：資料を作る"}, {"title": "会議B：会場を予約する"}, {"title": "会議A：定例"}]
+        self.assertEqual(guess_title(items, "本文"), "会議A・会議B の打ち合わせ")
+
+    def test_title_from_first_line_without_speaker(self):
+        minutes = "\n[00:00:05] 佐藤 健太: 展示会の準備について話しましょう\n次の行"
+        self.assertEqual(guess_title([], minutes), "展示会の準備について話しましょう")
+
+    @mock.patch("planner.minutesgpt.extract.extract_items", return_value=[])
+    def test_selfmade_keeps_notice_out_of_summary(self, _):
+        result = SelfMadeExtractor().extract(TUESDAY, "今日は寒いですね")
+        self.assertEqual(result.summary, "")
+        self.assertIn("日付", result.notice)
+
+
+class SignupTests(TestCase):
+    def test_signup_logs_in_and_links_to_login(self):
+        res = self.client.get(reverse("planner:signup"))
+        self.assertContains(res, reverse("login"))
+        res = self.client.post(reverse("planner:signup"), {
+            "username": "newcomer", "password1": "a-long-pass-1234", "password2": "a-long-pass-1234",
+        })
+        self.assertRedirects(res, reverse("planner:calendar"))
+        self.assertEqual(self.client.get(reverse("planner:calendar")).status_code, 200)
+
+    def test_login_page_links_to_signup(self):
+        self.assertContains(self.client.get(reverse("login")), reverse("planner:signup"))
+
+
+@override_settings(MINUTESGPT_WEIGHTS=Path("does-not-exist") / "minutesgpt.pt")
+class SharingTests(TestCase):
+    def setUp(self):
+        self.me = User.objects.create_user("me", password="pass-for-test")
+        self.other = User.objects.create_user("other", password="pass-for-test")
+        self.client.force_login(self.me)
+
+    def test_others_private_items_are_hidden(self):
+        mine = Todo.objects.create(title="自分の", owner=self.me)
+        theirs = Todo.objects.create(title="他人の", owner=self.other)
+        meeting = Meeting.objects.create(title="他人の議事録", held_on=TUESDAY, body="x", owner=self.other)
+        res = self.client.get(reverse("planner:todo_list"))
+        self.assertContains(res, mine.title)
+        self.assertNotContains(res, theirs.title)
+        self.assertEqual(self.client.get(reverse("planner:todo_update", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("planner:meeting_detail", args=[meeting.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("planner:todo_set_status", args=[theirs.pk]),
+                                          {"status": "done"}).status_code, 404)
+
+    def test_team_items_are_shared_but_only_owner_deletes(self):
+        team = Team.objects.create(name="営業部")
+        team.members.add(self.me, self.other)
+        shared = Todo.objects.create(title="共有の", owner=self.other, team=team, due_date=TUESDAY)
+        self.assertContains(self.client.get(reverse("planner:todo_list")), "共有の")
+        feed = self.client.get(reverse("planner:calendar_feed")).json()
+        self.assertEqual([i["extendedProps"]["team"] for i in feed], ["営業部"])
+        res = self.client.get(reverse("planner:todo_update", args=[shared.pk]))
+        self.assertEqual(res.status_code, 200)
+        # 持ち主でなければ、削除と共有先の変更はできない
+        self.assertNotContains(res, reverse("planner:todo_delete", args=[shared.pk]))
+        self.assertNotIn("team", res.context["form"].fields)
+        self.assertEqual(self.client.post(reverse("planner:todo_delete", args=[shared.pk])).status_code, 404)
+
+    def test_meeting_list_counts_are_not_multiplied_by_members(self):
+        team = Team.objects.create(name="営業部")
+        team.members.add(self.me, self.other)
+        meeting = Meeting.objects.create(title="定例", held_on=TUESDAY, body="x", owner=self.me, team=team)
+        Todo.objects.create(title="a", owner=self.me, team=team, meeting=meeting)
+        res = self.client.get(reverse("planner:meeting_list"))
+        self.assertEqual([m.todo_count for m in res.context["object_list"]], [1])
+
+    def test_create_join_and_leave_team(self):
+        self.client.post(reverse("planner:team_create"), {"name": "企画"})
+        team = Team.objects.get()
+        self.assertEqual(list(team.members.all()), [self.me])
+
+        self.client.force_login(self.other)
+        res = self.client.post(reverse("planner:team_join"), {"invite_code": f" {team.invite_code.lower()} "})
+        self.assertRedirects(res, reverse("planner:team_list"))
+        self.assertEqual(team.members.count(), 2)
+        res = self.client.post(reverse("planner:team_join"), {"invite_code": "NOSUCH00"})
+        self.assertContains(res, "見つかりません")
+
+        # 最後の1人が抜けたらチームは消え、共有していたものは持ち主だけのものに戻る
+        todo = Todo.objects.create(title="共有の", owner=self.other, team=team)
+        self.client.post(reverse("planner:team_leave", args=[team.pk]))
+        self.client.force_login(self.me)
+        self.client.post(reverse("planner:team_leave", args=[team.pk]))
+        self.assertFalse(Team.objects.exists())
+        todo.refresh_from_db()
+        self.assertIsNone(todo.team)
+
+    def test_new_items_get_owner_and_team(self):
+        team = Team.objects.create(name="営業部")
+        team.members.add(self.me)
+        self.client.post(reverse("planner:todo_create"), {"title": "資料", "status": "todo", "team": team.pk})
+        todo = Todo.objects.get()
+        self.assertEqual((todo.owner, todo.team), (self.me, team))
+        # 入っていないチームには共有できない
+        other_team = Team.objects.create(name="よそ")
+        res = self.client.post(reverse("planner:todo_create"), {"title": "x", "status": "todo", "team": other_team.pk})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(Todo.objects.count(), 1)

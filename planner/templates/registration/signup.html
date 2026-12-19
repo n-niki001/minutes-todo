@@ -1,0 +1,13 @@
+{% extends "planner/base.html" %}
+{% block title %}アカウント作成 | 議事録 ToDo アシスタント{% endblock %}
+{% block content %}
+<form method="post" class="card login-card">
+  {% csrf_token %}
+  <div class="brand-mark"><svg class="ico"><use href="#i-user"/></svg></div>
+  <h1>アカウント作成</h1>
+  <p class="note">ユーザー名とパスワードを決めてください</p>
+  {% include "planner/_fields.html" %}
+  <button type="submit" class="btn primary">作成してはじめる</button>
+  <p class="auth-switch">アカウントをお持ちの方は <a href="{% url 'login' %}">ログイン</a></p>
+</form>
+{% endblock %}
