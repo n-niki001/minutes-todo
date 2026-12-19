@@ -32,7 +32,7 @@ class Command(BaseCommand):
                **options):
         import torch
 
-        from planner.tinygpt.model import GPTConfig, TinyGPT
+        from planner.gpt.model import GPTConfig, TinyGPT
 
         random.seed(seed)
         torch.manual_seed(seed)

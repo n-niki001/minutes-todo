@@ -142,7 +142,7 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
 AI_TIMEOUT_SEC = int(os.environ.get("AI_TIMEOUT_SEC", "180"))
 
 # 自作 LLM（タスク名の入力補完）の学習済み重み
-TINYGPT_WEIGHTS = BASE_DIR / "models" / "tinygpt.pt"
+AUTOCOMPLETE_WEIGHTS = BASE_DIR / "models" / "autocomplete.pt"
 # 自作 LLM（議事録からの ToDo・予定の抽出）の学習済み重み
 MINUTESGPT_WEIGHTS = BASE_DIR / "models" / "minutesgpt.pt"
 # 自作 LLM の追加の学習データ（Gemini に作らせた会話）。Git には入れない

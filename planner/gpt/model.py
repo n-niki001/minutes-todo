@@ -1,5 +1,7 @@
 """文字単位の小さな GPT（Transformer のデコーダだけを積んだ言語モデル）。
 
+入力補完（planner/autocomplete）と議事録からの抽出（planner/minutesgpt）の両方で使う。
+
 仕組みを追えるよう、Attention は PyTorch の既製部品を使わずに書いている。
 """
 import math

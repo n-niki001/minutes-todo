@@ -1,0 +1,117 @@
+from django.db.models import Count
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse_lazy
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.views.decorators.http import require_POST
+from django.views.generic import CreateView, DeleteView, ListView, UpdateView
+
+from ..forms import TodoForm
+from ..models import Todo
+from .mixins import DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin
+
+# 期限が近いと見なす日数（一覧の色分けに使う）
+DUE_SOON_DAYS = 3
+
+
+def _wants_json(request):
+    return "application/json" in request.headers.get("Accept", "")
+
+
+class TodoListView(ListView):
+    model = Todo
+    template_name = "planner/todo_list.html"
+
+    def get_queryset(self):
+        """
+        状態で絞り込む。request.GET.get('status', None) で status パラメータを取得し、
+        all ならすべて、未着手・進行中・完了ならその状態だけ、指定がなければ未完了だけを返す。
+        """
+        status = self.request.GET.get("status", None)
+        queryset = Todo.objects.visible_to(self.request.user).select_related("meeting", "team")
+
+        if status == "all":
+            return queryset
+        elif status in Todo.Status.values:
+            queryset = queryset.filter(status=status)
+            return queryset
+        else:
+            queryset = queryset.exclude(status=Todo.Status.DONE)
+            return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super(TodoListView, self).get_context_data(**kwargs)
+        today = timezone.localdate()
+        for t in context["object_list"]:
+            t.is_overdue = bool(t.due_date and t.due_date < today and t.status != Todo.Status.DONE)
+            t.is_soon = bool(t.due_date and not t.is_overdue and (t.due_date - today).days <= DUE_SOON_DAYS
+                             and t.status != Todo.Status.DONE)
+            t.due_label = _due_label(t, today)
+        counts = dict(Todo.objects.visible_to(self.request.user).values_list("status").annotate(n=Count("pk")))
+        context["status_tabs"] = [(v, label, counts.get(v, 0)) for v, label in Todo.Status.choices]
+        context["counts"] = {"open": sum(n for s, n in counts.items() if s != Todo.Status.DONE),
+                         "all": sum(counts.values())}
+        context["status_filter"] = self.request.GET.get("status", "")
+        context["statuses"] = Todo.Status.choices
+        return context
+
+
+def _due_label(todo, today):
+    """期限の横に添える「あと何日」などの短い説明。"""
+    if not todo.due_date:
+        return ""
+    if todo.status == Todo.Status.DONE:
+        return "完了"
+    days = (todo.due_date - today).days
+    if days < 0:
+        return f"{-days}日超過"
+    if days == 0:
+        return "今日まで"
+    if days == 1:
+        return "明日まで"
+    return f"あと{days}日"
+
+
+@require_POST
+def todo_set_status(request, pk):
+    todo = get_object_or_404(Todo.objects.visible_to(request.user), pk=pk)
+    status = request.POST.get("status")
+    if status not in Todo.Status.values:
+        if _wants_json(request):
+            return JsonResponse({"error": "不正な状態です。"}, status=400)
+        return redirect("planner:todo_list")
+    todo.status = status
+    todo.save(update_fields=["status"])
+    # 一覧画面の JS からはページを再読み込みせずに状態を変えられるよう JSON で返す
+    if _wants_json(request):
+        return JsonResponse({"status": todo.status, "label": todo.get_status_display()})
+    return redirect(request.POST.get("next") or "planner:todo_list")
+
+
+class TodoCreateView(FormPageMixin, CreateView):
+    model = Todo
+    form_class = TodoForm
+    template_name = "planner/form.html"
+    success_url = reverse_lazy("planner:todo_list")
+    extra_context = {"heading": "ToDo を追加"}
+
+    def get_initial(self):
+        # カレンダーで日付をクリックして来たときは、その日を期限にする
+        d = parse_date(self.request.GET.get("date", ""))
+        return {"due_date": d} if d else {}
+
+
+class TodoUpdateView(FormPageMixin, UpdateView):
+    model = Todo
+    form_class = TodoForm
+    template_name = "planner/form.html"
+    success_url = reverse_lazy("planner:todo_list")
+    extra_context = {"heading": "ToDo を編集"}
+    delete_url_name = "planner:todo_delete"
+
+
+class TodoDeleteView(OwnerOnlyMixin, DeleteMessageMixin, DeleteView):
+    model = Todo
+    template_name = "planner/confirm_delete.html"
+    success_url = reverse_lazy("planner:todo_list")

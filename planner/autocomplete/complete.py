@@ -19,15 +19,15 @@ class NotReady(Exception):
 
 
 def _load():
-    path = settings.TINYGPT_WEIGHTS
+    path = settings.AUTOCOMPLETE_WEIGHTS
     if not path.exists():
-        raise NotReady("自作 LLM はまだ学習されていません（python manage.py train_tinygpt）。")
+        raise NotReady("自作 LLM はまだ学習されていません（python manage.py train_autocomplete）。")
     mtime = path.stat().st_mtime
     if _cache["mtime"] != mtime:
         try:
             import torch
 
-            from .model import GPTConfig, TinyGPT
+            from planner.gpt.model import GPTConfig, TinyGPT
         except ImportError as e:
             raise NotReady("PyTorch がインストールされていません。") from e
         ckpt = torch.load(path, map_location="cpu")

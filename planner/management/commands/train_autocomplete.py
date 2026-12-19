@@ -5,14 +5,14 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from planner.models import Todo
-from planner.tinygpt.corpus import task_names
-from planner.tinygpt.vocab import BOS, EOS, Vocab
+from planner.autocomplete.corpus import task_names
+from planner.autocomplete.vocab import BOS, EOS, Vocab
 
 LOG_EVERY = 100
 
 
 class Command(BaseCommand):
-    help = "タスク名の入力補完に使う自作 GPT を学習し、models/tinygpt.pt に保存する"
+    help = "タスク名の入力補完に使う自作 GPT を学習し、models/autocomplete.pt に保存する"
 
     def add_arguments(self, parser):
         parser.add_argument("--steps", type=int, default=1500)
@@ -23,7 +23,7 @@ class Command(BaseCommand):
     def handle(self, *args, steps, batch, lr, seed, **options):
         import torch
 
-        from planner.tinygpt.model import GPTConfig, TinyGPT
+        from planner.gpt.model import GPTConfig, TinyGPT
 
         random.seed(seed)
         torch.manual_seed(seed)
@@ -53,7 +53,7 @@ class Command(BaseCommand):
             if step % LOG_EVERY == 0 or step == 1:
                 self.stdout.write(f"step {step:5d}  loss {loss.item():.3f}")
 
-        path = settings.TINYGPT_WEIGHTS
+        path = settings.AUTOCOMPLETE_WEIGHTS
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save({"config": cfg.to_dict(), "state_dict": model.cpu().state_dict(),
                     "chars": vocab.chars}, path)

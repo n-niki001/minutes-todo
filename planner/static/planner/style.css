@@ -102,7 +102,7 @@ main { padding: 24px 32px 48px; width: 100%; max-width: 1400px; margin: 0 auto; 
 .btn.ghost:hover { background: var(--bg); }
 .btn.sm { padding: 4px 10px; font-size: .85rem; }
 .btn.icon-only { padding: 7px; }
-.btn[disabled], .btn.is-loading { opacity: .7; cursor: progress; }
+.btn[disabled] { opacity: .7; cursor: progress; }
 .btn .caret { width: 14px; height: 14px; transition: transform .15s; }
 .dropdown.open .caret { transform: rotate(180deg); }
 .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
@@ -128,7 +128,6 @@ main { padding: 24px 32px 48px; width: 100%; max-width: 1400px; margin: 0 auto; 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .card-head h2 { margin: 0; }
-.card.narrow { max-width: 420px; }
 .grid-2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .pre { white-space: pre-wrap; margin: 0; }
 .note { color: var(--muted); font-size: .85rem; }
@@ -386,7 +385,7 @@ body.guest main { padding: 16px; }
   .btn.menu-toggle { display: inline-flex; }
   .topbar { padding: 10px 12px; }
   main { padding: 12px; }
-  .top-actions kbd, .top-actions .btn .label-long { display: none; }
+  .top-actions kbd { display: none; }
   .search { width: 100%; margin-left: 0; }
   .tabs { max-width: 100%; overflow-x: auto; }
   .legend { flex-wrap: wrap; }

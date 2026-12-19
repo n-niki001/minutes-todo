@@ -78,7 +78,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // 色はサーバーが付けた st-todo などのクラスで CSS が決める（淡い背景＋左の色帯）
     eventDidMount: (info) => {
       const p = info.event.extendedProps;
-      info.el.classList.add(`kind-${p.kind || "event"}`);
       if (p.done) info.el.classList.add("is-done");
     },
     eventMouseEnter: showTip,

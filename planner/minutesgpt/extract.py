@@ -27,7 +27,7 @@ def _load():
         try:
             import torch
 
-            from planner.tinygpt.model import GPTConfig, TinyGPT
+            from planner.gpt.model import GPTConfig, TinyGPT
         except ImportError as e:
             raise NotReady("PyTorch がインストールされていません。") from e
         device = "cuda" if torch.cuda.is_available() else "cpu"
