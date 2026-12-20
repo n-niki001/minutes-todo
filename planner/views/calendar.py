@@ -11,6 +11,8 @@ from ..models import Event, Todo
 
 # カレンダーのツールチップに出すメモの最大文字数
 TIP_MEMO_CHARS = 120
+# 「過去の予定から追加」に並べる件数
+PAST_ITEMS_LIMIT = 20
 
 
 class CalendarView(TemplateView):
@@ -47,6 +49,7 @@ def calendar_feed(request):
             "start": t.due_date.isoformat(),
             "allDay": True,
             "url": reverse("planner:todo_update", args=[t.pk]),
+            "copyUrl": reverse("planner:todo_copy", args=[t.pk]),
             # 色は CSS の配色（--st-todo など）で付ける。ここでは種類だけ渡す
             "classNames": [f"st-{t.status}"],
             # ツールチップ用の詳細（表示は JS 側で textContent に入れる）
@@ -66,8 +69,53 @@ def calendar_feed(request):
             "end": timezone.localtime(e.end).isoformat() if e.end and not e.all_day else None,
             "allDay": e.all_day,
             "url": reverse("planner:event_update", args=[e.pk]),
+            "copyUrl": reverse("planner:event_copy", args=[e.pk]),
             "classNames": ["st-event"],
             "extendedProps": {"kind": "event", "name": e.title, "colorKey": "event",
                               "team": e.team.name if e.team else "", "memo": e.memo[:TIP_MEMO_CHARS]},
         })
     return JsonResponse(items, safe=False)
+
+
+def _latest_unique(queryset, limit):
+    """新しい順の queryset から、同じ名前のものは最新の1件だけにして limit 件まで取る。
+
+    Ctrl＋ドラッグで毎週コピーした定例などが、一覧に何件も並ばないようにする。
+    """
+    seen = set()
+    for obj in queryset.iterator():
+        if obj.title in seen:
+            continue
+        seen.add(obj.title)
+        yield obj
+        if len(seen) >= limit:
+            return
+
+
+def past_items(request):
+    """「過去の予定から追加」用に、今日までの予定・ToDo を日付の新しい順に返す（q で名前を絞り込む）。
+
+    同じ名前の予定（ToDo）は、いちばん新しい1件だけにする。
+    """
+    q = request.GET.get("q", "").strip()
+    today = timezone.localdate()
+    events = Event.objects.visible_to(request.user).filter(start__date__lte=today).order_by("-start")
+    todos = Todo.objects.visible_to(request.user).filter(due_date__lte=today).order_by("-due_date", "-pk")
+    if q:
+        events = events.filter(title__icontains=q)
+        todos = todos.filter(title__icontains=q)
+    items = [{
+        "kind": "event",
+        "title": e.title,
+        "date": timezone.localtime(e.start).date().isoformat(),
+        "time": "" if e.all_day else timezone.localtime(e.start).strftime("%H:%M"),
+        "copyUrl": reverse("planner:event_copy", args=[e.pk]),
+    } for e in _latest_unique(events, PAST_ITEMS_LIMIT)] + [{
+        "kind": "todo",
+        "title": t.title,
+        "date": t.due_date.isoformat(),
+        "time": "",
+        "copyUrl": reverse("planner:todo_copy", args=[t.pk]),
+    } for t in _latest_unique(todos, PAST_ITEMS_LIMIT)]
+    items.sort(key=lambda item: (item["date"], item["time"]), reverse=True)
+    return JsonResponse({"items": items[:PAST_ITEMS_LIMIT]})

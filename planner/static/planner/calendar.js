@@ -6,6 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const TIP_GAP = 8;
   const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
   const KIND_LABELS = { todo: "TODO", event: "予定" };
+  // 絞り込みの文字を打ち終わってから問い合わせるまでの待ち時間（ms）
+  const SEARCH_DELAY_MS = 250;
 
   const fmtTime = (d) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
@@ -51,6 +53,62 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const hideTip = () => tip.classList.remove("show");
 
+  // FullCalendar は Ctrl を押したままのマウス押下を「Mac の右クリック」とみなして無視するため、
+  // そのままではドラッグが始まらず、ブラウザ標準のリンクのドラッグ（🚫 のマーク）になってしまう。
+  // 予定の上で Ctrl / ⌘ を押してマウスを押したときは、コピーのつもりだと覚えておき、
+  // Ctrl を外したマウス押下として FullCalendar に渡し直す。
+  let copyMode = false;
+  el.addEventListener("mousedown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || !e.target.closest(".fc-event")) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    copyMode = true;
+    e.target.dispatchEvent(new MouseEvent("mousedown", {
+      bubbles: true, cancelable: true, view: window, button: 0, buttons: e.buttons,
+      clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, shiftKey: e.shiftKey, altKey: e.altKey,
+    }));
+  }, true);
+  // 予定はリンクなので、ブラウザ標準の「リンクのドラッグ」（🚫 のマーク）が始まらないよう止めておく
+  el.addEventListener("dragstart", (e) => {
+    if (e.target.closest && e.target.closest(".fc-event")) e.preventDefault();
+  }, true);
+  // ドラッグせずに離したときは、次の操作に持ち越さない
+  document.addEventListener("mouseup", () => { setTimeout(() => { copyMode = false; }, 0); });
+
+  // Ctrl（Mac は ⌘）を押しながらドラッグしたら、離した日にコピーする。押さずに動かしたものは元に戻す
+  // 予定・ToDo を、コピー元からのずれ（ドラッグ）またはコピー先の日付で、サーバーにコピーさせる
+  async function postCopy(copyUrl, fields) {
+    const data = new FormData();
+    Object.entries(fields).forEach(([k, v]) => data.set(k, String(v)));
+    try {
+      const res = await fetch(copyUrl, {
+        method: "POST", body: data, headers: { Accept: "application/json", "X-CSRFToken": el.dataset.csrf },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || res.statusText);
+      const d = new Date(`${json.date}T00:00`);
+      window.toast(`「${json.title}」を${d.getMonth() + 1}月${d.getDate()}日にコピーしました。`, "success");
+      calendar.refetchEvents();
+      return true;
+    } catch (err) {
+      window.toast(`コピーできませんでした（${err.message}）`, "error");
+      return false;
+    }
+  }
+
+  function copyOnDrop(info) {
+    const ev = info.event;
+    // 押し始めに Ctrl を押していた場合も、ドラッグの途中で押した場合もコピーにする
+    const wantsCopy = copyMode || info.jsEvent.ctrlKey || info.jsEvent.metaKey;
+    copyMode = false;
+    info.revert();
+    if (!wantsCopy) {
+      window.toast("予定や ToDo をコピーするには、Ctrl（Mac は ⌘）を押しながらドラッグしてください。");
+      return;
+    }
+    postCopy(ev.extendedProps.copyUrl, { days: info.delta.days, milliseconds: info.delta.milliseconds });
+  }
+
   const calendar = new FullCalendar.Calendar(el, {
     locale: "ja",
     initialView: "dayGridMonth",
@@ -64,6 +122,11 @@ document.addEventListener("DOMContentLoaded", () => {
     moreLinkText: (n) => `ほか ${n} 件`,
     nowIndicator: true,
     events: el.dataset.feed,
+    // ドラッグはコピーのためだけに使う（長さの変更はしない）
+    editable: true,
+    eventDurationEditable: false,
+    eventDragStart: hideTip,
+    eventDrop: copyOnDrop,
     // 時刻のある予定も点ではなく帯で表示し、ToDo と見た目をそろえる
     eventDisplay: "block",
     eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
@@ -90,11 +153,82 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("add-date").textContent = `${d.getMonth() + 1}月${d.getDate()}日（${WEEKDAYS[d.getDay()]}）`;
       document.getElementById("add-event").href = `${el.dataset.eventNew}?date=${date}`;
       document.getElementById("add-todo").href = `${el.dataset.todoNew}?date=${date}`;
+      dialog.dataset.date = date;
+      showPicker(false);
       hideTip();
       dialog.showModal();
     },
   });
   calendar.render();
+
+  // 「過去の予定から追加」：最近の予定・ToDo を並べ、選んだものをクリックした日にコピーする
+  const choices = document.getElementById("add-choices");
+  const picker = document.getElementById("past-picker");
+  const pastQ = document.getElementById("past-q");
+  const pastList = document.getElementById("past-list");
+  let searchTimer = null;
+  let searchSeq = 0;
+
+  function showPicker(on) {
+    choices.hidden = on;
+    picker.hidden = !on;
+    if (on) {
+      pastQ.value = "";
+      loadPastItems();
+      pastQ.focus();
+    }
+  }
+
+  function pastMessage(text) {
+    pastList.replaceChildren(Object.assign(document.createElement("li"), { className: "empty", textContent: text }));
+  }
+
+  async function loadPastItems() {
+    // 打つたびに問い合わせるので、遅れて返ってきた古い結果で上書きしないよう番号で見分ける
+    const seq = ++searchSeq;
+    pastMessage("読み込み中…");
+    try {
+      const res = await fetch(`${el.dataset.pastItems}?${new URLSearchParams({ q: pastQ.value })}`,
+                              { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(res.statusText);
+      const { items } = await res.json();
+      if (seq !== searchSeq) return;
+      if (!items.length) {
+        pastMessage(pastQ.value ? "見つかりませんでした。" : "過去の予定や ToDo はまだありません。");
+        return;
+      }
+      // 名前は textContent で入れ、HTML として解釈させない
+      pastList.replaceChildren(...items.map((item) => {
+        const d = new Date(`${item.date}T00:00`);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const icon = Object.assign(document.createElement("span"), { className: `mi-icon sm ${item.kind}` });
+        icon.innerHTML = `<svg class="ico"><use href="#i-${item.kind === "todo" ? "todo" : "calendar"}"/></svg>`;
+        btn.append(icon,
+          Object.assign(document.createElement("span"), { className: "past-title", textContent: item.title }),
+          Object.assign(document.createElement("small"), {
+            textContent: `${d.getMonth() + 1}/${d.getDate()}${item.time ? ` ${item.time}` : ""}`,
+          }));
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          if (await postCopy(item.copyUrl, { date: dialog.dataset.date })) dialog.close();
+          btn.disabled = false;
+        });
+        const li = document.createElement("li");
+        li.append(btn);
+        return li;
+      }));
+    } catch (err) {
+      if (seq === searchSeq) pastMessage(`読み込めませんでした（${err.message}）`);
+    }
+  }
+
+  document.getElementById("add-past").addEventListener("click", () => showPicker(true));
+  document.getElementById("past-back").addEventListener("click", () => showPicker(false));
+  pastQ.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadPastItems, SEARCH_DELAY_MS);
+  });
 
   // ダイアログの外側（暗い部分）をクリックしたら閉じる
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });

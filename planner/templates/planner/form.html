@@ -1,7 +1,7 @@
 {% extends "planner/base.html" %}
 {% block title %}{{ heading }} | 議事録 ToDo アシスタント{% endblock %}
 {% block heading %}{{ heading }}{% endblock %}
-{% block subheading %}{% if form.instance.meeting %}議事録「{{ form.instance.meeting.title }}」から作成{% endif %}{% endblock %}
+{% block subheading %}{% if copied_from %}「{{ copied_from }}」の内容をコピーしました。日付を直して保存してください{% elif form.instance.meeting %}議事録「{{ form.instance.meeting.title }}」から作成{% endif %}{% endblock %}
 {% block content %}
 <form method="post" class="card form-card">
   {% csrf_token %}
@@ -10,6 +10,7 @@
     <button type="submit" class="btn primary">保存</button>
     <a class="btn" href="{{ back_url }}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
     <span class="spacer"></span>
+    {% if copy_url %}<a class="btn" href="{{ copy_url }}"><svg class="ico"><use href="#i-copy"/></svg>コピーして新規作成</a>{% endif %}
     {% if delete_url %}<a class="btn danger-outline" href="{{ delete_url }}"><svg class="ico"><use href="#i-trash"/></svg>削除</a>{% endif %}
   </div>
 </form>

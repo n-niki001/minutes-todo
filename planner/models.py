@@ -49,8 +49,21 @@ class Shared(models.Model):
 
     objects = SharedQuerySet.as_manager()
 
+    # コピーで引き継がない項目（持ち主・共有先は、コピーした人に合わせて決め直す）
+    COPY_EXCLUDE = {"id", "owner", "team", "created_at"}
+
     class Meta:
         abstract = True
+
+    def copy_for(self, user, **changes):
+        """user のものとして中身を写した、保存前の新しいオブジェクトを返す。changes で一部の値を変えられる。
+
+        共有先は、コピーした人もそのチームのメンバーなら引き継ぎ、そうでなければ「自分だけ」にする。
+        """
+        values = {f.name: getattr(self, f.name) for f in self._meta.concrete_fields if f.name not in self.COPY_EXCLUDE}
+        values.update(changes)
+        in_team = self.team_id and user.teams.filter(pk=self.team_id).exists()
+        return type(self)(owner=user, team=self.team if in_team else None, **values)
 
 
 class Meeting(Shared):

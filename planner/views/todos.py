@@ -1,4 +1,6 @@
 from django.db.models import Count
+from datetime import timedelta
+
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
@@ -9,7 +11,7 @@ from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from ..forms import TodoForm
 from ..models import Todo
-from .mixins import DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin
+from .mixins import CopyFromMixin, DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin, drag_shift
 
 # 期限が近いと見なす日数（一覧の色分けに使う）
 DUE_SOON_DAYS = 3
@@ -89,17 +91,26 @@ def todo_set_status(request, pk):
     return redirect(request.POST.get("next") or "planner:todo_list")
 
 
-class TodoCreateView(FormPageMixin, CreateView):
+# コピーした ToDo は、まだ手を付けていないものとして作り、議事録とのつながりも引き継がない
+TODO_COPY_CHANGES = {"status": Todo.Status.TODO, "meeting": None}
+
+
+class TodoCreateView(CopyFromMixin, FormPageMixin, CreateView):
     model = Todo
     form_class = TodoForm
     template_name = "planner/form.html"
     success_url = reverse_lazy("planner:todo_list")
     extra_context = {"heading": "ToDo を追加"}
+    copy_changes = TODO_COPY_CHANGES
+    copy_heading = "ToDo をコピーして追加"
 
     def get_initial(self):
+        initial = super(TodoCreateView, self).get_initial()
         # カレンダーで日付をクリックして来たときは、その日を期限にする
         d = parse_date(self.request.GET.get("date", ""))
-        return {"due_date": d} if d else {}
+        if d:
+            initial["due_date"] = d
+        return initial
 
 
 class TodoUpdateView(FormPageMixin, UpdateView):
@@ -109,6 +120,19 @@ class TodoUpdateView(FormPageMixin, UpdateView):
     success_url = reverse_lazy("planner:todo_list")
     extra_context = {"heading": "ToDo を編集"}
     delete_url_name = "planner:todo_delete"
+    copy_create_url_name = "planner:todo_create"
+
+
+@require_POST
+def todo_copy(request, pk):
+    """ToDo を、カレンダーで Ctrl を押しながらドラッグして離した日（または date の日）を期限にしてコピーする。"""
+    todo = get_object_or_404(Todo.objects.visible_to(request.user).filter(due_date__isnull=False), pk=pk)
+    shift = drag_shift(request, days_only=True, source_date=todo.due_date)
+    if shift is None:
+        return JsonResponse({"error": "移動先の日付が読めませんでした。"}, status=400)
+    copy = todo.copy_for(request.user, due_date=todo.due_date + timedelta(days=shift.days), **TODO_COPY_CHANGES)
+    copy.save()
+    return JsonResponse({"title": copy.title, "date": copy.due_date.isoformat()})
 
 
 class TodoDeleteView(OwnerOnlyMixin, DeleteMessageMixin, DeleteView):
