@@ -5,7 +5,7 @@
 <form method="post" class="card form-card">
   {% csrf_token %}
   <p>「<b>{{ object }}</b>」を削除します。<b>元に戻せません。</b></p>
-  {% if object.todos.exists %}<div class="callout">この議事録から作った ToDo（{{ object.todos.count }} 件）も一緒に削除されます。</div>{% endif %}
+  {% if object.todos.exists %}<div class="callout">この議事録から作った ToDo（{{ object.todos.count }} 件）は削除されずに残ります（議事録とのつながりだけが外れます）。</div>{% endif %}
   <div class="form-actions">
     <button type="submit" class="btn danger"><svg class="ico"><use href="#i-trash"/></svg>削除する</button>
     <a class="btn" href="javascript:history.back()">やめる</a>

@@ -135,7 +135,8 @@ LOGOUT_REDIRECT_URL = "login"
 # https://ai.google.dev/gemini-api/docs
 
 # 未設定なら画面で Gemini を選べないようにする
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+# 貼り付けたときに紛れ込みやすい前後の空白・改行を取り除く（付いたままだと「API key not valid」になる）
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 # 無料枠で使え、日付の読み取りが正確だったモデル（3.5-flash-lite は混雑で使えないことが多かった）
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
 # 混雑時は応答に時間がかかることがあるため長めにする

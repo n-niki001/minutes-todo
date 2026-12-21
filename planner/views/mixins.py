@@ -6,7 +6,22 @@ from django.contrib.messages.views import SuccessMessageMixin
 from django.forms.models import model_to_dict
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from django.utils.dateparse import parse_date
+from django.utils.dateparse import parse_date, parse_datetime
+
+
+def date_param(value):
+    """URL やフォームで受け取った日付（日時でもよい）を date にする。読めなければ None。
+
+    2026-02-30 のように形は正しくても存在しない日付は、Django の parse_date が ValueError を出すため、
+    ここで受け止めてエラー画面（500）にしない。
+    """
+    if not value:
+        return None
+    try:
+        dt = parse_datetime(value)
+        return dt.date() if dt else parse_date(value[:10])
+    except ValueError:
+        return None
 
 
 class VisibleMixin:
@@ -96,7 +111,7 @@ def drag_shift(request, days_only, source_date):
     終日の予定や ToDo は日付だけを動かすので、時刻のずれは使わない。
     """
     if "date" in request.POST:
-        target = parse_date(request.POST["date"])
+        target = date_param(request.POST["date"])
         return timedelta(days=(target - source_date).days) if target else None
     try:
         days = int(request.POST.get("days", ""))
@@ -109,4 +124,4 @@ def drag_shift(request, days_only, source_date):
 class DeleteMessageMixin:
     def form_valid(self, form):
         messages.success(self.request, f"「{self.object}」を削除しました。")
-        return super().form_valid(form)
+        return super(DeleteMessageMixin, self).form_valid(form)

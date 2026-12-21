@@ -91,6 +91,16 @@ class PostJsonRetryTests(TestCase):
         self.assertEqual(urlopen.call_count, 3)
 
     @mock.patch("planner.ai.http.urllib.request.urlopen")
+    def test_invalid_api_key_is_explained(self, urlopen):
+        import io
+        import urllib.error
+        body = (b'{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", '
+                b'"status": "INVALID_ARGUMENT", "details": [{"reason": "API_KEY_INVALID"}]}}')
+        urlopen.side_effect = urllib.error.HTTPError("https://example.test", 400, "err", {}, io.BytesIO(body))
+        with self.assertRaisesRegex(AIError, "GEMINI_API_KEY"):
+            post_json("https://example.test", {}, 5)
+
+    @mock.patch("planner.ai.http.urllib.request.urlopen")
     def test_other_errors_are_not_retried(self, urlopen):
         urlopen.side_effect = self._http_error(401)
         with self.assertRaisesRegex(AIError, "HTTP 401"):

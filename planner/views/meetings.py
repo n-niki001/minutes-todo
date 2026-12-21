@@ -20,7 +20,7 @@ class MeetingListView(VisibleMixin, ListView):
     template_name = "planner/meeting_list.html"
 
     def get_queryset(self):
-        return super().get_queryset().select_related("team").annotate(todo_count=Count("todos"))
+        return super(MeetingListView, self).get_queryset().select_related("team").annotate(todo_count=Count("todos"))
 
 
 class MeetingDetailView(VisibleMixin, DetailView):

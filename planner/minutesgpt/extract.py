@@ -1,8 +1,7 @@
-"""学習済みの自作 GPT で、会話の文字起こしから ToDo・予定を抜き出す。
-
-PyTorch が無い・未学習の環境でもアプリ全体は動くよう、読み込みは初回の呼び出し時に行う。
-"""
+"""学習済みの自作 GPT で、会話の文字起こしから ToDo・予定を抜き出す。"""
 from django.conf import settings
+
+from planner.gpt.loader import NotReady, WeightsLoader
 
 from .data import window
 from .vocab import BOS, EOS, SEP, Vocab
@@ -11,37 +10,13 @@ from .vocab import BOS, EOS, SEP, Vocab
 MAX_ANSWER_CHARS = 80
 NONE_ANSWER = "なし"
 
-_cache = {"mtime": None, "model": None, "vocab": None, "device": None}
-
-
-class NotReady(Exception):
-    pass
-
-
-def _load():
-    path = settings.MINUTESGPT_WEIGHTS
-    if not path.exists():
-        raise NotReady("自作 LLM はまだ学習されていません（python manage.py train_minutesgpt）。")
-    mtime = path.stat().st_mtime
-    if _cache["mtime"] != mtime:
-        try:
-            import torch
-
-            from planner.gpt.model import GPTConfig, TinyGPT
-        except ImportError as e:
-            raise NotReady("PyTorch がインストールされていません。") from e
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        ckpt = torch.load(path, map_location="cpu")
-        model = TinyGPT(GPTConfig(**ckpt["config"]))
-        model.load_state_dict(ckpt["state_dict"])
-        model.to(device).eval()
-        _cache.update(mtime=mtime, model=model, vocab=Vocab(ckpt["chars"]), device=device)
-    return _cache["model"], _cache["vocab"], _cache["device"]
+# 会話は長く推論の回数も多いため、GPU があれば使う
+_loader = WeightsLoader(lambda: settings.MINUTESGPT_WEIGHTS, Vocab, "train_minutesgpt", use_gpu=True)
 
 
 def is_ready():
     try:
-        _load()
+        _loader.load()
     except NotReady:
         return False
     return True
@@ -81,7 +56,7 @@ def parse_answer(answer):
 
 def extract_items(text):
     """文字起こし全体から、ToDo と予定の候補を見つけた順に返す（同じものは後の方を残す）。"""
-    model, vocab, device = _load()
+    model, vocab, device = _loader.load()
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     found = {}
     for i in range(len(lines)):

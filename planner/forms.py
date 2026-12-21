@@ -8,11 +8,23 @@ DATE_INPUT = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 DATETIME_INPUT = forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
 
 
+def check_end_after_start(form, cleaned):
+    """予定の終了が開始より前になっていたら、終了の欄にエラーを付ける。"""
+    start, end = cleaned.get("start"), cleaned.get("end")
+    if start and end and end < start:
+        form.add_error("end", "終了は開始より後にしてください。")
+
+
 class ShareFormMixin:
     """「共有先」の選択肢を、ログイン中の人が入っているチームだけにする。
 
     共有先を変えられるのは持ち主だけ（チームの仲間が勝手に非公開にしたり、別のチームへ出したりしないように）。
+    フォームを作るときに user=ログイン中の人 を渡す。
     """
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setup_team_field(user)
 
     def setup_team_field(self, user):
         instance = self.instance
@@ -36,10 +48,6 @@ class TodoForm(ShareFormMixin, forms.ModelForm):
             "memo": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, user, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.setup_team_field(user)
-
 
 class EventForm(ShareFormMixin, forms.ModelForm):
     class Meta:
@@ -51,15 +59,9 @@ class EventForm(ShareFormMixin, forms.ModelForm):
             "memo": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, user, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.setup_team_field(user)
-
     def clean(self):
         cleaned = super().clean()
-        start, end = cleaned.get("start"), cleaned.get("end")
-        if start and end and end < start:
-            self.add_error("end", "終了は開始より後にしてください。")
+        check_end_after_start(self, cleaned)
         return cleaned
 
 
@@ -78,8 +80,7 @@ class MeetingForm(ShareFormMixin, forms.ModelForm):
         }
 
     def __init__(self, *args, user, engine_choices=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.setup_team_field(user)
+        super().__init__(*args, user=user, **kwargs)
         self.fields["team"].help_text = "チームを選ぶと、この議事録と、ここから登録する ToDo・予定をメンバーと共有します。"
         self.fields["body"].required = False
         self.fields["title"].required = False
@@ -143,9 +144,7 @@ class EventCandidateForm(forms.Form):
             self.add_error("title", "登録する予定には名前が必要です。")
         if not cleaned.get("start"):
             self.add_error("start", "開始日時を入れてください。")
-        start, end = cleaned.get("start"), cleaned.get("end")
-        if start and end and end < start:
-            self.add_error("end", "終了は開始より後にしてください。")
+        check_end_after_start(self, cleaned)
         return cleaned
 
 

@@ -94,9 +94,10 @@ class Todo(Shared):
     due_date = models.DateField(verbose_name="期限", null=True, blank=True)
     status = models.CharField(verbose_name="状態", max_length=10, choices=Status, default=Status.TODO)
     memo = models.TextField(verbose_name="メモ", blank=True)
+    # 議事録を消しても ToDo は残す（チームの議事録なら、仲間が作った ToDo まで消えてしまうため）
     meeting = models.ForeignKey(
         Meeting, verbose_name="議事録", null=True, blank=True,
-        on_delete=models.CASCADE, related_name="todos",
+        on_delete=models.SET_NULL, related_name="todos",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -4,13 +4,12 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, UpdateView
 
 from ..forms import EventForm
 from ..models import Event
-from .mixins import CopyFromMixin, DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin, drag_shift
+from .mixins import CopyFromMixin, DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin, date_param, drag_shift
 
 # カレンダーの日付から予定を作るときの開始時刻
 DEFAULT_EVENT_HOUR = 9
@@ -27,7 +26,7 @@ class EventCreateView(CopyFromMixin, FormPageMixin, CreateView):
     def get_initial(self):
         initial = super(EventCreateView, self).get_initial()
         if not self.get_copy_source():
-            d = parse_date(self.request.GET.get("date", "")) or timezone.localdate()
+            d = date_param(self.request.GET.get("date")) or timezone.localdate()
             initial["start"] = datetime.combine(d, time(DEFAULT_EVENT_HOUR))
         return initial
 

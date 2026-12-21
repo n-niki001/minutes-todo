@@ -1,17 +1,17 @@
-from django.db.models import Count
 from datetime import timedelta
 
+from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.utils import timezone
-from django.utils.dateparse import parse_date
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from ..forms import TodoForm
 from ..models import Todo
-from .mixins import CopyFromMixin, DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin, drag_shift
+from .mixins import CopyFromMixin, DeleteMessageMixin, FormPageMixin, OwnerOnlyMixin, date_param, drag_shift
 
 # 期限が近いと見なす日数（一覧の色分けに使う）
 DUE_SOON_DAYS = 3
@@ -26,21 +26,15 @@ class TodoListView(ListView):
     template_name = "planner/todo_list.html"
 
     def get_queryset(self):
-        """
-        状態で絞り込む。request.GET.get('status', None) で status パラメータを取得し、
-        all ならすべて、未着手・進行中・完了ならその状態だけ、指定がなければ未完了だけを返す。
-        """
         status = self.request.GET.get("status", None)
         queryset = Todo.objects.visible_to(self.request.user).select_related("meeting", "team")
 
         if status == "all":
             return queryset
-        elif status in Todo.Status.values:
-            queryset = queryset.filter(status=status)
-            return queryset
-        else:
-            queryset = queryset.exclude(status=Todo.Status.DONE)
-            return queryset
+        if status in Todo.Status.values:
+            return queryset.filter(status=status)
+        # 何も選んでいないときは、やり残しだけを見せる
+        return queryset.exclude(status=Todo.Status.DONE)
 
     def get_context_data(self, **kwargs):
         context = super(TodoListView, self).get_context_data(**kwargs)
@@ -53,7 +47,7 @@ class TodoListView(ListView):
         counts = dict(Todo.objects.visible_to(self.request.user).values_list("status").annotate(n=Count("pk")))
         context["status_tabs"] = [(v, label, counts.get(v, 0)) for v, label in Todo.Status.choices]
         context["counts"] = {"open": sum(n for s, n in counts.items() if s != Todo.Status.DONE),
-                         "all": sum(counts.values())}
+                             "all": sum(counts.values())}
         context["status_filter"] = self.request.GET.get("status", "")
         context["statuses"] = Todo.Status.choices
         return context
@@ -88,7 +82,12 @@ def todo_set_status(request, pk):
     # 一覧画面の JS からはページを再読み込みせずに状態を変えられるよう JSON で返す
     if _wants_json(request):
         return JsonResponse({"status": todo.status, "label": todo.get_status_display()})
-    return redirect(request.POST.get("next") or "planner:todo_list")
+    # 戻り先はこのサイトの中だけにする（外部サイトへ飛ばされないように）
+    next_url = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        next_url = "planner:todo_list"
+    return redirect(next_url)
 
 
 # コピーした ToDo は、まだ手を付けていないものとして作り、議事録とのつながりも引き継がない
@@ -107,7 +106,7 @@ class TodoCreateView(CopyFromMixin, FormPageMixin, CreateView):
     def get_initial(self):
         initial = super(TodoCreateView, self).get_initial()
         # カレンダーで日付をクリックして来たときは、その日を期限にする
-        d = parse_date(self.request.GET.get("date", ""))
+        d = date_param(self.request.GET.get("date"))
         if d:
             initial["due_date"] = d
         return initial

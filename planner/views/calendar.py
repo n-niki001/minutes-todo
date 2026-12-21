@@ -4,10 +4,10 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
 from django.views.generic import TemplateView
 
 from ..models import Event, Todo
+from .mixins import date_param
 
 # カレンダーのツールチップに出すメモの最大文字数
 TIP_MEMO_CHARS = 120
@@ -20,17 +20,10 @@ class CalendarView(TemplateView):
     template_name = "planner/calendar.html"
 
 
-def _parse_range_bound(value):
-    """FullCalendar が送る start/end（日時または日付）を日付にする。"""
-    if not value:
-        return None
-    dt = parse_datetime(value)
-    return dt.date() if dt else parse_date(value[:10])
-
-
 def calendar_feed(request):
-    start = _parse_range_bound(request.GET.get("start"))
-    end = _parse_range_bound(request.GET.get("end"))
+    # FullCalendar が送る表示範囲（日時または日付）
+    start = date_param(request.GET.get("start"))
+    end = date_param(request.GET.get("end"))
     todos = Todo.objects.visible_to(request.user).filter(due_date__isnull=False).select_related("meeting", "team")
     events = Event.objects.visible_to(request.user).select_related("team")
     if start and end:
