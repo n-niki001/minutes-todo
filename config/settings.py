@@ -10,17 +10,23 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# 秘密情報や AI の接続先はコードに書かず .env から読む
+load_dotenv(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-07ot0*vdejb@3i=59)7tq9qxo!rakdzxs6q#aux$yb8i8!*8t%"
+SECRET_KEY = os.environ["SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -37,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "planner",
 ]
 
 MIDDLEWARE = [
@@ -45,6 +52,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # 全画面をログイン必須にする（ログイン画面は自動で除外される）
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -102,9 +111,10 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = "ja"
 
-TIME_ZONE = "UTC"
+# 「来週金曜」などの期限を日本の日付で計算するため
+TIME_ZONE = "Asia/Tokyo"
 
 USE_I18N = True
 
@@ -115,6 +125,29 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "planner:calendar"
+LOGOUT_REDIRECT_URL = "login"
+
+
+# AI（議事録からの ToDo・予定の抽出）
+# https://ai.google.dev/gemini-api/docs
+
+# 未設定なら画面で Gemini を選べないようにする
+# 貼り付けたときに紛れ込みやすい前後の空白・改行を取り除く（付いたままだと「API key not valid」になる）
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+# 無料枠で使え、日付の読み取りが正確だったモデル（3.5-flash-lite は混雑で使えないことが多かった）
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+# 混雑時は応答に時間がかかることがあるため長めにする
+AI_TIMEOUT_SEC = int(os.environ.get("AI_TIMEOUT_SEC", "180"))
+
+# 自作 LLM（タスク名の入力補完）の学習済み重み
+AUTOCOMPLETE_WEIGHTS = BASE_DIR / "models" / "autocomplete.pt"
+# 自作 LLM（議事録からの ToDo・予定の抽出）の学習済み重み
+MINUTESGPT_WEIGHTS = BASE_DIR / "models" / "minutesgpt.pt"
+# 自作 LLM の追加の学習データ（Gemini に作らせた会話）。Git には入れない
+DISTILL_DATA = BASE_DIR / "data" / "distill" / "gemini.jsonl"
 
 
 # Email

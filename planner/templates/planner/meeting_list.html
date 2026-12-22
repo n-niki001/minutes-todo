@@ -1,0 +1,31 @@
+{% extends "planner/base.html" %}
+{% block title %}議事録 | 議事録 ToDo アシスタント{% endblock %}
+{% block heading %}議事録{% endblock %}
+{% block subheading %}登録した議事録と、そこから作った ToDo の件数です{% endblock %}
+{% block content %}
+<div class="list-toolbar">
+  <a class="btn" href="{% url 'planner:meeting_create' %}"><svg class="ico"><use href="#i-ai"/></svg>議事録から AI 抽出</a>
+  <label class="search">
+    <svg class="ico"><use href="#i-search"/></svg>
+    <input type="search" placeholder="タイトルで絞り込み" data-filter-rows="#meeting-rows" aria-label="絞り込み">
+  </label>
+</div>
+<div class="table-wrap">
+<table class="list">
+  <thead><tr><th class="col-narrow">開催日</th><th>タイトル</th><th>要約</th><th class="col-narrow">ToDo</th></tr></thead>
+  <tbody id="meeting-rows">
+  {% for m in object_list %}
+    <tr data-row>
+      <td class="col-narrow">{{ m.held_on|date:"Y/n/j(D)" }}</td>
+      <td class="title-cell"><a href="{% url 'planner:meeting_detail' m.pk %}">{{ m.title }}</a>{% include "planner/_share.html" with item=m %}</td>
+      <td class="muted">{{ m.summary|truncatechars:60|default:"―" }}</td>
+      <td class="col-narrow">{{ m.todo_count }} 件</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4" class="empty"><svg class="ico"><use href="#i-minutes"/></svg>議事録はまだありません。<br>「議事録から AI 抽出」で最初の1件を登録しましょう。</td></tr>
+  {% endfor %}
+  <tr hidden data-no-match><td colspan="4" class="empty">絞り込みに一致する議事録はありません。</td></tr>
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "planner/base.html" %}
+{% block title %}ToDo 一覧 | 議事録 ToDo アシスタント{% endblock %}
+{% block heading %}ToDo 一覧{% endblock %}
+{% block subheading %}期限が近い順に並んでいます。状態はその場で切り替えられます{% endblock %}
+{% block content %}
+<div class="list-toolbar">
+  <nav class="tabs" aria-label="状態で絞り込み">
+    <a href="?" data-tab="open" class="{% if not status_filter %}on{% endif %}">未完了<span class="count">{{ counts.open }}</span></a>
+    {% for value, label, count in status_tabs %}
+      <a href="?status={{ value }}" data-tab="{{ value }}" class="{% if status_filter == value %}on{% endif %}">{{ label }}<span class="count">{{ count }}</span></a>
+    {% endfor %}
+    <a href="?status=all" data-tab="all" class="{% if status_filter == 'all' %}on{% endif %}">すべて<span class="count">{{ counts.all }}</span></a>
+  </nav>
+  <label class="search">
+    <svg class="ico"><use href="#i-search"/></svg>
+    <input type="search" placeholder="タスク名・担当者で絞り込み" data-filter-rows="#todo-rows" aria-label="絞り込み">
+  </label>
+</div>
+
+<div class="table-wrap">
+<table class="list">
+  <thead><tr><th class="col-narrow">期限</th><th>タスク</th><th class="col-narrow">担当者</th><th>議事録</th><th class="col-narrow">状態</th></tr></thead>
+  <tbody id="todo-rows">
+  {% for t in object_list %}
+    <tr class="{% if t.status == 'done' %}is-done{% endif %}" data-row>
+      <td class="col-narrow">
+        {% if t.due_date %}
+          <span class="due {% if t.is_overdue %}overdue{% elif t.is_soon %}soon{% else %}later{% endif %}">
+            {{ t.due_date|date:"n/j(D)" }}<small>{{ t.due_label }}</small></span>
+        {% else %}<span class="muted">期限なし</span>{% endif %}
+      </td>
+      <td class="title-cell"><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a>{% include "planner/_share.html" with item=t %}</td>
+      <td class="col-narrow">{{ t.assignee|default:"―" }}</td>
+      <td>{% if t.meeting %}<a href="{% url 'planner:meeting_detail' t.meeting.pk %}">{{ t.meeting.title }}</a>{% else %}<span class="muted">―</span>{% endif %}</td>
+      <td class="col-narrow">
+        {# JS が無くても動くよう、ボタン送信の普通のフォームにしておき、JS で非同期に差し替える #}
+        <form method="post" action="{% url 'planner:todo_set_status' t.pk %}" class="seg" data-status-form data-title="{{ t.title }}" data-filter="{{ status_filter }}">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          {% for value, label in statuses %}
+            <button type="submit" name="status" value="{{ value }}" class="{% if t.status == value %}on{% endif %}" aria-pressed="{% if t.status == value %}true{% else %}false{% endif %}">{{ label }}</button>
+          {% endfor %}
+        </form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="empty"><svg class="ico"><use href="#i-todo"/></svg>該当する ToDo はありません。<br>右上の「新規作成」から追加できます。</td></tr>
+  {% endfor %}
+  <tr hidden data-no-match><td colspan="5" class="empty">絞り込みに一致する ToDo はありません。</td></tr>
+  </tbody>
+</table>
+</div>
+{% endblock %}

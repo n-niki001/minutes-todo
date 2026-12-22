@@ -1,0 +1,14 @@
+{% extends "planner/base.html" %}
+{% block title %}ログイン | 議事録 ToDo アシスタント{% endblock %}
+{% block content %}
+<form method="post" class="card login-card">
+  {% csrf_token %}
+  <div class="brand-mark"><svg class="ico"><use href="#i-todo"/></svg></div>
+  <h1>議事録 ToDo アシスタント</h1>
+  <p class="note">ユーザー名とパスワードでログインしてください</p>
+  {% include "planner/_fields.html" %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn primary"><svg class="ico"><use href="#i-login"/></svg>ログイン</button>
+  <p class="auth-switch">はじめて使う方は <a href="{% url 'planner:signup' %}">アカウントを作成</a></p>
+</form>
+{% endblock %}

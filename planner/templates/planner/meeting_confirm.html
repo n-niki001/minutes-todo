@@ -1,0 +1,97 @@
+{% extends "planner/base.html" %}
+{% block title %}ToDo・予定の確認 | 議事録 ToDo アシスタント{% endblock %}
+{% block heading %}ToDo・予定の確認{% endblock %}
+{% block subheading %}議事録「{{ meeting.title }}」（{{ meeting.held_on|date:"n/j(D)" }}）{% endblock %}
+{% block content %}
+{% if meeting.summary %}
+<section class="card">
+  <h2>AI による要約</h2>
+  <p class="pre">{{ meeting.summary }}</p>
+</section>
+{% endif %}
+<div class="callout"><svg class="ico"><use href="#i-ai"/></svg>
+  <span>AI の結果は間違うことがあります。内容を直してから登録してください。登録しない行は左のチェックを外します。</span></div>
+
+<form method="post" id="confirm-form">
+  {% csrf_token %}
+  {{ formset.management_form }}
+  {{ event_formset.management_form }}
+
+  <section class="confirm-section">
+    <div class="card-head">
+      <h2><span class="mi-icon todo sm"><svg class="ico"><use href="#i-todo"/></svg></span>ToDo</h2>
+      <button type="button" class="btn sm" data-add-row="task"><svg class="ico"><use href="#i-plus"/></svg>行を追加</button>
+    </div>
+    {{ formset.non_form_errors }}
+    <div class="table-wrap">
+    <table class="list">
+      <thead><tr><th class="col-narrow">登録</th><th>タスク</th><th>担当者</th><th>期限（会話の表現）</th><th class="col-narrow">期限</th></tr></thead>
+      <tbody data-rows="task">
+      {% for f in formset %}
+        <tr data-candidate>
+          <td class="col-narrow">{{ f.keep }}</td>
+          <td class="{% if f.title.errors %}has-error{% endif %}">{{ f.title }}{{ f.title.errors }}</td>
+          <td>{{ f.assignee }}</td>
+          <td>{{ f.due_text }}</td>
+          <td class="col-narrow{% if f.due_date.errors %} has-error{% endif %}">{{ f.due_date }}{{ f.due_date.errors }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="confirm-section">
+    <div class="card-head">
+      <h2><span class="mi-icon event sm"><svg class="ico"><use href="#i-calendar"/></svg></span>予定（カレンダーに登録）</h2>
+      <button type="button" class="btn sm" data-add-row="event"><svg class="ico"><use href="#i-plus"/></svg>行を追加</button>
+    </div>
+    {{ event_formset.non_form_errors }}
+    <div class="table-wrap">
+    <table class="list">
+      <thead><tr><th class="col-narrow">登録</th><th>予定</th><th>日時（会話の表現）</th><th class="col-narrow">開始</th><th class="col-narrow">終了</th><th class="col-narrow">終日</th></tr></thead>
+      <tbody data-rows="event">
+      {% for f in event_formset %}
+        <tr data-candidate>
+          <td class="col-narrow">{{ f.keep }}</td>
+          <td class="{% if f.title.errors %}has-error{% endif %}">{{ f.title }}{{ f.title.errors }}</td>
+          <td>{{ f.when_text }}</td>
+          <td class="col-narrow{% if f.start.errors %} has-error{% endif %}">{{ f.start }}{{ f.start.errors }}</td>
+          <td class="col-narrow{% if f.end.errors %} has-error{% endif %}">{{ f.end }}{{ f.end.errors }}</td>
+          <td class="col-narrow">{{ f.all_day }}</td>
+        </tr>
+      {% empty %}
+        <tr data-empty><td colspan="6" class="empty">日時の決まった予定は見つかりませんでした。必要なら「行を追加」で入れられます。</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  {# 行を増やすときに複製するひな形（__prefix__ を連番に置き換えて使う） #}
+  <template data-row-template="task" data-total="form-TOTAL_FORMS">
+    <tr data-candidate>
+      <td class="col-narrow">{{ formset.empty_form.keep }}</td>
+      <td>{{ formset.empty_form.title }}</td>
+      <td>{{ formset.empty_form.assignee }}</td>
+      <td>{{ formset.empty_form.due_text }}</td>
+      <td class="col-narrow">{{ formset.empty_form.due_date }}</td>
+    </tr>
+  </template>
+  <template data-row-template="event" data-total="event-TOTAL_FORMS">
+    <tr data-candidate>
+      <td class="col-narrow">{{ event_formset.empty_form.keep }}</td>
+      <td>{{ event_formset.empty_form.title }}</td>
+      <td>{{ event_formset.empty_form.when_text }}</td>
+      <td class="col-narrow">{{ event_formset.empty_form.start }}</td>
+      <td class="col-narrow">{{ event_formset.empty_form.end }}</td>
+      <td class="col-narrow">{{ event_formset.empty_form.all_day }}</td>
+    </tr>
+  </template>
+
+  <div class="form-actions">
+    <button type="submit" class="btn primary"><svg class="ico"><use href="#i-check"/></svg>登録する<span data-keep-count></span></button>
+    <a class="btn" href="{% url 'planner:meeting_detail' meeting.pk %}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
+  </div>
+</form>
+{% endblock %}
