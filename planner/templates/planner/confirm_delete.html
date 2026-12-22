@@ -8,7 +8,7 @@
   {% if object.todos.exists %}<div class="callout">この議事録から作った ToDo（{{ object.todos.count }} 件）は削除されずに残ります（議事録とのつながりだけが外れます）。</div>{% endif %}
   <div class="form-actions">
     <button type="submit" class="btn danger"><svg class="ico"><use href="#i-trash"/></svg>削除する</button>
-    <a class="btn" href="javascript:history.back()">やめる</a>
+    <a class="btn" href="javascript:history.back()"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
   </div>
 </form>
 {% endblock %}

@@ -21,7 +21,9 @@
     close.innerHTML = '<svg class="ico"><use href="#i-x"/></svg>';
     el.replaceChildren(body);
     if (action) {
-      const b = Object.assign(document.createElement("button"), { type: "button", className: "btn sm toast-action", textContent: action.label });
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "btn sm toast-action" });
+      b.innerHTML = '<svg class="ico"><use href="#i-back"/></svg>';
+      b.append(action.label);
       b.addEventListener("click", () => { action.run(); dismiss(); });
       el.append(b);
     }

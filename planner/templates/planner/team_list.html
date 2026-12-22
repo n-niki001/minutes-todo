@@ -11,12 +11,14 @@
         <h2>{{ team.name }}</h2>
         <form method="post" action="{% url 'planner:team_leave' team.pk %}"
               data-confirm="チーム「{{ team.name }}」を抜けますか？共有されたものは見られなくなります。">
-          {% csrf_token %}<button type="submit" class="btn sm danger-outline">チームを抜ける</button>
+          {% csrf_token %}<button type="submit" class="btn sm danger-outline"><svg class="ico"><use href="#i-logout"/></svg>チームを抜ける</button>
         </form>
       </div>
-      <p class="invite">招待コード <code>{{ team.invite_code }}</code>
-        <button type="button" class="btn sm ghost" data-copy="{{ team.invite_code }}">コピー</button></p>
-      <p class="note">メンバー（{{ team.members.all|length }} 人）：{% for m in team.members.all %}{{ m.get_username }}{% if not forloop.last %}、{% endif %}{% endfor %}</p>
+      <p class="item-label">招待コード</p>
+      <p class="invite"><code>{{ team.invite_code }}</code>
+        <button type="button" class="btn sm" data-copy="{{ team.invite_code }}"><svg class="ico"><use href="#i-copy"/></svg>コードをコピー</button></p>
+      <p class="item-label">メンバー（{{ team.members.all|length }} 人）</p>
+      <div class="tag-list">{% for m in team.members.all %}<span class="tag">{{ m.get_username }}</span>{% endfor %}</div>
     </section>
     {% empty %}
     <section class="card empty">
@@ -29,13 +31,13 @@
       {% csrf_token %}
       <h2>チームを作る</h2>
       {% include "planner/_fields.html" with form=team_form %}
-      <button type="submit" class="btn primary"><svg class="ico"><use href="#i-plus"/></svg>作成</button>
+      <button type="submit" class="btn primary"><svg class="ico"><use href="#i-plus"/></svg>作成する</button>
     </form>
     <form method="post" action="{% url 'planner:team_join' %}" class="card">
       {% csrf_token %}
       <h2>招待コードで参加する</h2>
       {% include "planner/_fields.html" with form=join_form %}
-      <button type="submit" class="btn">参加</button>
+      <button type="submit" class="btn primary"><svg class="ico"><use href="#i-team"/></svg>参加する</button>
     </form>
   </div>
 </div>

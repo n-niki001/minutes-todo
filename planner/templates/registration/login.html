@@ -8,7 +8,7 @@
   <p class="note">ユーザー名とパスワードでログインしてください</p>
   {% include "planner/_fields.html" %}
   <input type="hidden" name="next" value="{{ next }}">
-  <button type="submit" class="btn primary">ログイン</button>
+  <button type="submit" class="btn primary"><svg class="ico"><use href="#i-login"/></svg>ログイン</button>
   <p class="auth-switch">はじめて使う方は <a href="{% url 'planner:signup' %}">アカウントを作成</a></p>
 </form>
 {% endblock %}

@@ -3,7 +3,7 @@
 {% block heading %}{{ meeting.title }}{% endblock %}
 {% block subheading %}{{ meeting.held_on|date:"Y年n月j日(D)" }} 開催{% if meeting.team %} ・ チーム「{{ meeting.team }}」と共有{% endif %}{% endblock %}
 {% block page_actions %}
-  <a class="btn ghost" href="{% url 'planner:meeting_list' %}"><svg class="ico"><use href="#i-back"/></svg>一覧へ</a>
+  <a class="btn" href="{% url 'planner:meeting_list' %}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
 {% endblock %}
 {% block content %}
 <div class="grid-2">
@@ -31,7 +31,7 @@
           <li>
             <span class="t"><a href="{% url 'planner:todo_update' t.pk %}">{{ t.title }}</a>
               <small>{{ t.assignee|default:"担当未定" }} ・ {{ t.due_date|date:"n/j(D)"|default:"期限なし" }}</small></span>
-            <span class="badge {{ t.status }}">{{ t.get_status_display }}</span>
+            <span class="tag {{ t.status }}">{{ t.get_status_display }}</span>
           </li>
         {% empty %}
           <li class="muted">まだありません。</li>

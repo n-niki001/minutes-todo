@@ -7,7 +7,7 @@
   <h1>アカウント作成</h1>
   <p class="note">ユーザー名とパスワードを決めてください</p>
   {% include "planner/_fields.html" %}
-  <button type="submit" class="btn primary">作成してはじめる</button>
+  <button type="submit" class="btn primary"><svg class="ico"><use href="#i-check"/></svg>作成してはじめる</button>
   <p class="auth-switch">アカウントをお持ちの方は <a href="{% url 'login' %}">ログイン</a></p>
 </form>
 {% endblock %}

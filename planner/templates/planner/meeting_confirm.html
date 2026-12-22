@@ -90,8 +90,8 @@
   </template>
 
   <div class="form-actions">
-    <button type="submit" class="btn primary">登録する<span data-keep-count></span></button>
-    <a class="btn" href="{% url 'planner:meeting_detail' meeting.pk %}">登録せずに戻る</a>
+    <button type="submit" class="btn primary"><svg class="ico"><use href="#i-check"/></svg>登録する<span data-keep-count></span></button>
+    <a class="btn" href="{% url 'planner:meeting_detail' meeting.pk %}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
   </div>
 </form>
 {% endblock %}

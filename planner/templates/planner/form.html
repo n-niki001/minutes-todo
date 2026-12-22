@@ -7,7 +7,7 @@
   {% csrf_token %}
   {% include "planner/_fields.html" %}
   <div class="form-actions">
-    <button type="submit" class="btn primary">保存</button>
+    <button type="submit" class="btn primary"><svg class="ico"><use href="#i-check"/></svg>保存</button>
     <a class="btn" href="{{ back_url }}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
     <span class="spacer"></span>
     {% if copy_url %}<a class="btn" href="{{ copy_url }}"><svg class="ico"><use href="#i-copy"/></svg>コピーして新規作成</a>{% endif %}

@@ -24,7 +24,7 @@
       {# 使えない AI も並べ、どうすれば使えるかを示す（選べないようにする） #}
       {% for e in unavailable_engines %}
         <label class="disabled" title="{{ e.how_to_enable }}">
-          <input type="radio" disabled>{{ e.label }}<small>準備ができていません</small></label>
+          <input type="radio" disabled>{{ e.label }}<small class="tag">準備ができていません</small></label>
       {% endfor %}
     </div>
     {% for e in unavailable_engines %}<p class="help">{{ e.label }}：{{ e.how_to_enable }}。</p>{% endfor %}
@@ -49,14 +49,14 @@
       {{ form.upload }}
       <label for="{{ form.upload.id_for_label }}" class="btn"><svg class="ico"><use href="#i-upload"/></svg>ファイルを選択</label>
       <span class="file-name" data-file-name>選択されていません</span>
-      <button type="button" class="btn ghost sm" data-file-clear hidden><svg class="ico"><use href="#i-x"/></svg>取り消す</button>
+      <button type="button" class="btn sm" data-file-clear hidden><svg class="ico"><use href="#i-x"/></svg>取り消す</button>
     </div>
     {{ form.upload.errors }}
   </div>
 
   <div class="form-actions">
     <button type="submit" class="btn primary"><svg class="ico"><use href="#i-ai"/></svg>保存して AI で抽出</button>
-    <a class="btn" href="{% url 'planner:meeting_list' %}">キャンセル</a>
+    <a class="btn" href="{% url 'planner:meeting_list' %}"><svg class="ico"><use href="#i-back"/></svg>戻る</a>
   </div>
 </form>
 {% endblock %}

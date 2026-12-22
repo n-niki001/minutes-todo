@@ -44,6 +44,9 @@ html { font-size: 14px; }
 body { margin: 0; font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; color: var(--fg); background: var(--bg); line-height: 1.6; }
 a { color: var(--primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
+/* 本文の中のリンクは、押せると分かるよう常に下線を付ける（ボタンなどはクラスを持つので対象外） */
+main a:not([class]) { text-decoration: underline; text-underline-offset: 3px; }
+main a:not([class]):hover { color: var(--primary-hover); }
 h1 { font-size: 1.3rem; margin: 0; line-height: 1.3; }
 h2 { font-size: 1rem; margin: 0 0 12px; }
 kbd { font: 11px/1 Consolas, monospace; padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb, #fff 20%, transparent); margin-left: 4px; }
@@ -72,7 +75,7 @@ main { padding: 24px 32px 48px; width: 100%; max-width: 1400px; margin: 0 auto; 
 .side-nav a.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primary-light); }
 .side-foot { margin-top: auto; border-top: 1px solid var(--side-hover); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .side-foot .who { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: .9rem; }
-.side-foot .btn { width: 100%; justify-content: flex-start; color: var(--side-fg); }
+.side-foot .btn { width: 100%; background: transparent; border-color: var(--side-muted); color: var(--side-fg); }
 .side-foot .btn:hover { background: var(--side-hover); color: #fff; }
 
 /* 見出しの左右の位置を、中央寄せした本文の端にそろえる */
@@ -85,23 +88,34 @@ main { padding: 24px 32px 48px; width: 100%; max-width: 1400px; margin: 0 auto; 
 .btn.menu-toggle { display: none; }
 .backdrop { display: none; }
 
-/* ---- ボタン：主（青）・副（白）・削除（赤）・控えめ（枠なし） ---- */
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--line-strong);
-       border-radius: 6px; background: var(--surface); color: var(--fg); cursor: pointer; font: inherit; font-weight: 500;
-       line-height: 1.4; white-space: nowrap; transition: background .15s, border-color .15s, box-shadow .15s, transform .05s; }
-.btn:hover { background: var(--hover); border-color: var(--muted); text-decoration: none; }
+/* ---- 押せるものと、ただの表示の見分け方（全画面共通のルール） ----
+   押せるもの：枠か塗りつぶしのあるボタン（.btn）と、青い下線の文字（リンク）。
+   押せないもの：枠のない灰色のラベル（.tag）。ラベルに枠やリンクの青を付けない。
+   ボタンは 主（.primary）・副（指定なし）・危険（.danger-outline、最後の確認だけ .danger）の3種類、
+   大きさは標準と小（.sm）の2種類で、中身は必ず「アイコン＋文字」にする（× などの .icon-only は例外）。 */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--primary);
+       border-radius: 6px; background: var(--surface); color: var(--primary); cursor: pointer; font: inherit; font-weight: 600;
+       line-height: 1; white-space: nowrap; text-decoration: none; transition: background .15s, border-color .15s, box-shadow .15s, transform .05s; }
+.btn:hover { background: var(--primary-soft); text-decoration: none; }
 .btn:active { transform: translateY(1px); }
 .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
-.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn.primary { background: var(--primary); color: #fff; }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn.danger:hover { background: color-mix(in srgb, var(--danger) 80%, var(--main)); }
-.btn.danger-outline { color: var(--danger); border-color: var(--danger-light); }
+.btn.danger-outline { color: var(--danger); border-color: var(--danger); }
 .btn.danger-outline:hover { background: var(--danger-soft); }
-.btn.ghost { background: transparent; border-color: transparent; }
-.btn.ghost:hover { background: var(--bg); }
-.btn.sm { padding: 4px 10px; font-size: .85rem; }
-.btn.icon-only { padding: 7px; }
+.btn.sm { height: 30px; padding: 0 10px; font-size: .85rem; }
+.btn.sm .ico { width: 14px; height: 14px; }
+.btn.icon-only { width: 36px; padding: 0; }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; background: var(--line); color: var(--fg-soft);
+       font-size: .75rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.tag .ico { width: 12px; height: 12px; }
+.tag.required { background: var(--danger-soft); color: var(--danger); }
+/* ToDo の状態は、文字の前の丸の色で見分ける */
+.tag.todo::before, .tag.doing::before, .tag.done::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--st-todo); }
+.tag.doing::before { background: var(--st-doing); }
+.tag.done::before { background: var(--st-done); }
 .btn[disabled] { opacity: .7; cursor: progress; }
 .btn .caret { width: 14px; height: 14px; transition: transform .15s; }
 .dropdown.open .caret { transform: rotate(180deg); }
@@ -144,7 +158,7 @@ main { padding: 24px 32px 48px; width: 100%; max-width: 1400px; margin: 0 auto; 
 .form-card { max-width: 880px; margin-left: auto; margin-right: auto; }
 .field { margin-bottom: 16px; }
 .field > label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
-.field .req { color: var(--danger); margin-left: 4px; font-weight: 400; font-size: .8rem; }
+.field .tag { margin-left: 6px; }
 .field .help { color: var(--muted); font-size: .8rem; margin-top: 4px; }
 /* パスワードの条件など、説明が箇条書きのとき（<p> の中に <ul> は入れられず外に出るため別に指定する） */
 .field > ul:not(.errorlist) { color: var(--muted); font-size: .8rem; margin: 4px 0 0; padding-left: 18px; }
@@ -164,12 +178,11 @@ textarea { resize: vertical; line-height: 1.6; }
 
 /* 議事録の AI 選択はラジオをカード状に並べる */
 .engine-choices { display: flex; gap: 8px; flex-wrap: wrap; }
-.engine-choices label { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-strong);
+.engine-choices label { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--primary-light);
                         border-radius: 6px; cursor: pointer; font-weight: 500; transition: border-color .15s, background .15s; }
 .engine-choices label:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 .engine-choices input { accent-color: var(--primary); }
-.engine-choices label.disabled { cursor: not-allowed; color: var(--muted); background: var(--hover); border-style: dashed; }
-.engine-choices label small { font-size: .72rem; font-weight: 400; background: var(--line); border-radius: 999px; padding: 0 8px; }
+.engine-choices label.disabled { cursor: not-allowed; color: var(--muted); background: var(--hover); border-color: transparent; }
 .dropzone { position: relative; }
 .dropzone.drag textarea { border-color: var(--primary); border-style: dashed; background: var(--primary-soft); }
 .dropzone .counter { position: absolute; right: 10px; bottom: 8px; font-size: .75rem; color: var(--muted); pointer-events: none; }
@@ -191,9 +204,9 @@ textarea { resize: vertical; line-height: 1.6; }
 .list tbody tr:last-child td { border-bottom: 0; }
 .list tbody tr { transition: background .15s, opacity .3s; }
 .list tbody tr:hover td { background: var(--hover); }
-.list .title-cell a { color: var(--fg); font-weight: 500; }
-.list .title-cell a:hover { color: var(--primary); }
-.list tr.is-done .title-cell a { color: var(--muted); text-decoration: line-through; }
+.list .title-cell a { font-weight: 500; }
+.list .title-cell .tag { margin-left: 8px; }
+.list tr.is-done .title-cell a { color: var(--muted); text-decoration: underline line-through; }
 .list tr.fade-out { opacity: 0; }
 .list input[type=text], .list input[type=date], .list input[type=datetime-local] { padding: 6px 8px; }
 /* 幅1%の列に入れても日付・日時が潰れないようにする */
@@ -204,21 +217,17 @@ textarea { resize: vertical; line-height: 1.6; }
 
 /* ---- 絞り込み・検索 ---- */
 .list-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.tabs { display: inline-flex; background: var(--line); border-radius: 8px; padding: 3px; gap: 2px; }
-.tabs a { padding: 5px 12px; border-radius: 6px; color: var(--fg-soft); font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; }
-.tabs a:hover { text-decoration: none; color: var(--fg); }
-.tabs a.on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: var(--shadow); }
-.tabs .count { font-size: .75rem; background: var(--line); border-radius: 999px; padding: 0 7px; }
+.tabs { display: inline-flex; gap: 6px; }
+.tabs a { display: inline-flex; gap: 6px; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--primary); border-radius: 6px;
+          background: var(--surface); color: var(--primary); font-weight: 600; white-space: nowrap; }
+.tabs a:hover { background: var(--primary-soft); text-decoration: none; }
+.tabs a.on { background: var(--primary); color: #fff; }
+.tabs .count { font-size: .85rem; font-weight: 400; }
 .search { position: relative; margin-left: auto; width: 240px; }
 .search .ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 .search input { padding-left: 32px; }
 
 /* ---- ステータス・期限のラベル ---- */
-.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
-.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.badge.todo { color: var(--st-todo); background: var(--primary-soft); }
-.badge.doing { color: var(--st-doing); background: var(--line); }
-.badge.done { color: var(--st-done); background: var(--hover); }
 .due { display: inline-flex; flex-direction: column; line-height: 1.3; }
 .due small { font-size: .75rem; font-weight: 600; }
 .due.overdue small { color: var(--danger); }
@@ -226,10 +235,11 @@ textarea { resize: vertical; line-height: 1.6; }
 .due.later small { color: var(--muted); font-weight: 400; }
 
 /* ToDo の状態はセグメント（3択ボタン）で切り替える */
-.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; background: var(--surface); padding: 4px 10px; font: inherit; font-size: .8rem; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
-.seg button + button { border-left: 1px solid var(--line-strong); }
-.seg button:hover { background: var(--bg); color: var(--fg); }
+.seg { display: inline-flex; border: 1px solid var(--primary); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 0 10px; height: 28px; font: inherit; font-size: .85rem; font-weight: 600; color: var(--primary); cursor: pointer; transition: background .15s, color .15s; }
+.seg button + button { border-left: 1px solid var(--primary); }
+.seg button:hover { background: var(--primary-soft); }
+.seg button:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; }
 .seg button.on[value=todo] { background: var(--st-todo); color: #fff; }
 .seg button.on[value=doing] { background: var(--st-doing); color: #fff; }
 .seg button.on[value=done] { background: var(--st-done); color: #fff; }
@@ -243,7 +253,7 @@ textarea { resize: vertical; line-height: 1.6; }
 .toast.toast-error { border-left-color: var(--danger-light); }
 .toast.leaving { animation: toast-out .2s ease-in forwards; }
 .toast .toast-body { flex: 1; }
-.toast .toast-action { background: transparent; color: var(--primary-light); border-color: var(--fg-soft); }
+.toast .toast-action { background: transparent; color: #fff; border-color: #fff; }
 .toast .toast-action:hover { background: var(--side-hover); }
 .toast .toast-close { background: none; border: 0; color: var(--side-muted); cursor: pointer; padding: 0; }
 .toast .toast-close:hover { color: #fff; }
@@ -271,14 +281,15 @@ textarea { resize: vertical; line-height: 1.6; }
 .legend i.st-done { background: var(--st-done); }
 .legend i.st-event { background: var(--st-event); }
 #calendar { background: var(--surface); padding: 20px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow);
-  --fc-border-color: var(--line); --fc-button-bg-color: var(--surface); --fc-button-border-color: var(--line-strong); --fc-button-text-color: var(--fg);
-  --fc-button-hover-bg-color: var(--bg); --fc-button-hover-border-color: var(--muted); --fc-button-active-bg-color: var(--primary);
+  --fc-border-color: var(--line); --fc-button-bg-color: var(--surface); --fc-button-border-color: var(--primary); --fc-button-text-color: var(--primary);
+  --fc-button-hover-bg-color: var(--primary-soft); --fc-button-hover-border-color: var(--primary); --fc-button-hover-text-color: var(--primary); --fc-button-active-bg-color: var(--primary);
   --fc-button-active-border-color: var(--primary); --fc-today-bg-color: var(--primary-soft); --fc-event-border-color: transparent;
   --fc-neighbor-dimmed: .4; --fc-now-indicator-color: var(--danger); }
 /* ツールバー：月の名前を大きく、ボタンは控えめに */
 #calendar .fc-header-toolbar { margin-bottom: 16px; }
 #calendar .fc-toolbar-title { font-size: 1.4rem; font-weight: 700; letter-spacing: .02em; }
-#calendar .fc-button { font-size: .85rem; padding: 6px 14px; box-shadow: none !important; font-weight: 500; }
+#calendar .fc-button { font-size: 1rem; height: 36px; padding: 0 14px; box-shadow: none !important; font-weight: 600; color: var(--primary); }
+#calendar .fc-button:focus-visible { box-shadow: 0 0 0 3px var(--ring) !important; }
 #calendar .fc-button-active { color: #fff; }
 #calendar .fc-today-button { margin-left: 8px !important; }
 #calendar .fc-button:disabled { opacity: .5; }
@@ -342,12 +353,12 @@ dialog[open] { animation: pop .15s ease-out; }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 4px; }
 .dlg-head h2 { margin: 0; }
 .dlg-body { padding: 8px 20px 20px; display: grid; gap: 8px; }
-.choice { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--fg); transition: border-color .15s, background .15s; }
+.choice { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--primary-light); border-radius: var(--radius); color: var(--fg); transition: border-color .15s, background .15s; }
 .choice:hover { border-color: var(--primary); background: var(--primary-soft); text-decoration: none; }
 .choice b { display: block; }
 button.choice { width: 100%; background: none; font: inherit; text-align: left; cursor: pointer; }
 .past-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: grid; gap: 4px; }
-.past-list button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius);
+.past-list button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border: 1px solid var(--primary-light); border-radius: var(--radius);
   background: none; font: inherit; color: var(--fg); text-align: left; cursor: pointer; }
 .past-list button:hover, .past-list button:focus-visible { border-color: var(--primary); background: var(--primary-soft); }
 .past-list .past-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -395,7 +406,7 @@ body.guest main { padding: 16px; }
   main { padding: 12px; }
   .top-actions kbd { display: none; }
   .search { width: 100%; margin-left: 0; }
-  .tabs { max-width: 100%; overflow-x: auto; }
+  .tabs { flex-wrap: wrap; }
   .legend { flex-wrap: wrap; }
   .list thead { display: none; }
   .list td { display: block; border: 0; padding: 4px 12px; }
@@ -412,9 +423,7 @@ body.guest main { padding: 16px; }
 .mi-icon.sm .ico { width: 14px; height: 14px; }
 
 /* ---- チーム ---- */
-.share { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 0 8px; border-radius: 999px;
-         background: var(--primary-soft); color: var(--accent); font-size: .72rem; font-weight: 600; vertical-align: middle; }
-.share .ico { width: 12px; height: 12px; }
-.invite { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-.invite code { font: 600 1.1rem/1.4 Consolas, monospace; letter-spacing: .12em; padding: 2px 10px; border-radius: 6px;
-               background: var(--sub); border: 1px solid var(--line); }
+.item-label { margin: 0 0 4px; color: var(--muted); font-size: .85rem; }
+.invite { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.invite code { font: 600 1.4rem/1.4 Consolas, monospace; letter-spacing: .12em; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
